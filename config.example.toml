@@ -1,0 +1,45 @@
+# thunderbird-archive configuration
+#
+# Copy this file to a REAL config when you install:
+#   cp config.example.toml ~/.config/thunderbird-archive/config.toml
+# (or point at a different file with the TB_ARCHIVE_CONFIG env var).
+#
+# This project archives mail as age-encrypted, content-addressed blobs
+# (<archive_dir>/<sha256>.age). The mail provider / sync folder must only
+# ever see opaque .age files — plaintext never touches the sync folder.
+#
+# Threat model: put archive_dir INSIDE a cloud-synced folder (Nextcloud,
+# Syncthing, Dropbox, ...) so the encrypted blobs get backed up/synced, and
+# keep the age key file and state file OUTSIDE that folder. The sync folder is
+# public — blobs there are encrypted. The age secret key is the ONLY recovery
+# path for your archive, so keep it somewhere safe and private.
+
+# REQUIRED — where the encrypted .age blobs land. Must exist/sync with your
+# cloud provider; will be created recursively if missing.
+# Point it INSIDE a cloud-synced folder.
+archive_dir = "~/Nextcloud/email-archive"
+
+# REQUIRED — age1... public recipient key (encrypt-only; the archive is
+# append-only). Generate an identity pair with:
+#   age-keygen -o ~/.config/thunderbird-archive/age.key
+# and put the matching PUBLIC key here (age-keygen prints it, e.g.:
+#   Public key: age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p)
+# The public key may live in this config file.
+age_recipient = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p"
+
+# OPTIONAL — path to the age secret key file (the output of age-keygen).
+# Enables verify/dedup (blobs are decrypted and checked before skipping).
+# KEEP THIS OUTSIDE the cloud-synced folder — it is the master key to your
+# archive. This path is passed to the `age` CLI only; its contents are never
+# read or logged by thunderbird-archive.
+key_file = "~/.config/thunderbird-archive/age.key"
+
+# OPTIONAL — where the append-only JSONL state file lives.
+# Defaults to <archive_dir>/state.jsonl (INSIDE the sync folder) if unset.
+# Keeping it here — with the key, outside the cloud sync — is recommended.
+state_file = "~/.config/thunderbird-archive/state.jsonl"
+
+# OPTIONAL — TCP port for the local Thunderbird bridge (loopback only).
+# Default 8642. Must match the bridge port wired into the Thunderbird
+# extension / HTTP polling.
+bridge_port = 8642
