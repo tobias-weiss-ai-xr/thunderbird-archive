@@ -32,7 +32,11 @@ check the contents with `bash scripts/build-xpi.sh -c`.
 
 1. Open Thunderbird → **Add-ons and Themes** (Ctrl/Cmd+Shift+A) or
    `about:addons`.
-2. Click the **gear** icon → **Install Add-on From File...**.
+2. Click the **gear** icon → **Install Add-on From File...** (or just drop
+   `thunderbird-archive@example.com.xpi` into `<profile>/extensions/` and
+   restart Thunderbird — unsigned add-ons need
+   `xpinstall.signatures.required=false` and
+   `extensions.autoDisableScopes=0` for the sideload route).
 3. Select `dist/thunderbird-archive.xpi` and confirm the install.
 
 **Alternate (profile install path):**
@@ -103,6 +107,10 @@ The server cannot see the extension. Check, in order:
    something else is already squatting on port 8642, health checks will fail.
 6. **Check `health` again** after the extension loads — `thunderbirdConnected`
    flips to `true` once the extension POSTs its `{status:"connected"}` beacon.
+7. **Replaced the `.xpi` but nothing polls?** Restart Thunderbird completely —
+   the extension only reloads at startup. If it stays silent after a restart,
+   check that `addonStartup.json.lz4` was NOT deleted; without it TB skips
+   starting the background script.
 
 ### `age` / `age-keygen`: command not found — age CLI missing
 

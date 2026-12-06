@@ -120,6 +120,24 @@ have an equivalent settings screen.) Or, more explicitly: `bun run src/index.ts`
 See [docs/INSTALLATION.md](docs/INSTALLATION.md) for Thunderbird version
 requirements, profile install paths, permissions, and troubleshooting.
 
+## Running a batch archive
+
+`driver-mcp.ts` drives the whole archive over the real MCP protocol: it spawns
+the server (stdio, bridge on `127.0.0.1:8642`), waits for the extension, then
+walks every account/folder and archives every message, ending with
+`verify_archive`:
+
+```sh
+bun run driver-mcp.ts
+```
+
+Thunderbird must be running with the extension installed (see below). The
+extension re-reads its host permission at startup, so after replacing the
+`.xpi` you must restart Thunderbird — and do **not** delete
+`addonStartup.json.lz4` from the profile; it is what makes Thunderbird start
+the background script cleanly (deleting it silently disables the extension
+until a full profile rescan).
+
 ## Usage (MCP tools)
 
 All six tools are exposed under the `thunderbird-archive` MCP server:
