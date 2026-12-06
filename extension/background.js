@@ -1,7 +1,7 @@
 // background.js
 // Thunderbird extension background script for the thunderbird-archive bridge.
 
-const MCP_SERVER_URL = 'http://localhost:8642';
+const MCP_SERVER_URL = 'http://127.0.0.1:8642';
 const POLL_INTERVAL_MS = 2000;
 
 // ============== STARTUP ANNOUNCE ==============
@@ -16,7 +16,7 @@ async function announceConnected() {
     console.log('[Extension] Connected to bridge server');
   } catch (error) {
     // Server may not be running yet; startup will be announced on next attempt.
-    console.log('[Extension] Bridge server not reachable yet (will retry)');
+    console.log('[Extension] Bridge server not reachable yet:', error && error.message, error && error.cause && error.cause.message);
   }
 }
 
@@ -35,9 +35,11 @@ async function pollForMessages() {
       for (const msg of data.messages) {
         await handleMessageFromMCP(msg);
       }
+    } else {
+      console.log('[Extension] poll: empty or unexpected body', data);
     }
   } catch (error) {
-    // Silently ignore connection errors - server may not be running yet.
+    console.log('[Extension] poll fetch failed:', error && error.message, error && error.cause && error.cause.message);
   }
 }
 

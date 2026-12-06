@@ -129,10 +129,30 @@ export class Bridge {
     // can reach the queue regardless of what `this` is inside the callback.
     const bridge = this;
 
+    // The extension page is cross-origin (moz-extension://) to this loopback
+    // server, so every response needs CORS headers — without them the browser
+    // throws NetworkError and the extension can never read a response.
+    const cors = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Max-Age': '86400',
+    };
+    const respond = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json', ...cors },
+      });
+
     this.httpServer = serve({
       hostname: '127.0.0.1',
       port,
       async fetch(req) {
+        // Preflight for the announce POST (Content-Type: application/json)
+        if (req.method === 'OPTIONS') {
+          return new Response(null, { status: 204, headers: cors });
+        }
+
         const url = new URL(req.url);
 
         // Extension status endpoint (extension announces it's connected)
@@ -141,19 +161,15 @@ export class Bridge {
             const body: any = await req.json();
             bridge.connected = body.status === 'connected';
             console.log('[MCP Server] Extension status:', bridge.connected ? 'CONNECTED' : 'DISCONNECTED');
-            return new Response(JSON.stringify({ success: true }), {
-              headers: { 'Content-Type': 'application/json' }
-            });
+            return respond({ success: true });
           } catch {
-            return new Response(JSON.stringify({ success: false, error: 'Invalid request' }), {
-              status: 400,
-              headers: { 'Content-Type': 'application/json' }
-            });
+            return respond({ success: false, error: 'Invalid request' }, 400);
           }
         }
 
         // Extension polls for pending messages
         if (url.pathname === '/api/messages' && req.method === 'GET') {
+          console.log('[MCP Server] poll');
           // A poll is proof of life: the extension announces itself only once
           // at startup, so a server started after Thunderbird would never see
           // that announcement.
@@ -167,9 +183,7 @@ export class Bridge {
             bridge.handedOut.add(id);
             messages.push({ id, ...data });
           }
-          return new Response(JSON.stringify({ messages }), {
-            headers: { 'Content-Type': 'application/json' }
-          });
+          return respond({ messages });
         }
 
         // Extension sends the response to a message
@@ -183,30 +197,23 @@ export class Bridge {
               bridge.messageQueue.delete(messageId);
               bridge.handedOut.delete(messageId);
             }
-            return new Response(JSON.stringify({ success: true }), {
-              headers: { 'Content-Type': 'application/json' }
-            });
+            return respond({ success: true });
           } catch {
-            return new Response(JSON.stringify({ success: false, error: 'Invalid request' }), {
-              status: 400,
-              headers: { 'Content-Type': 'application/json' }
-            });
+            return respond({ success: false, error: 'Invalid request' }, 400);
           }
         }
 
         // Health check
         if (url.pathname === '/health' && req.method === 'GET') {
-          return new Response(JSON.stringify({
+          return respond({
             status: 'ok',
             thunderbirdConnected: bridge.connected,
             pendingMessages: bridge.messageQueue.size,
             timestamp: Date.now()
-          }), {
-            headers: { 'Content-Type': 'application/json' }
           });
         }
 
-        return new Response('Not Found', { status: 404 });
+        return new Response('Not Found', { status: 404, headers: cors });
       }
     });
 

@@ -53,8 +53,10 @@ The extension requests (see `extension/manifest.json`):
 
 - `accountsRead`, `messagesRead`, `storage`, `messagesMove` (WebExtension API
   permissions) — needed to list accounts/folders/messages and fetch raw mail.
-- `http://localhost:8642/*` (**host permission**) — allows polling the local
-  bridge at `127.0.0.1:8642`. Keep this; without it the extension cannot reach
+- `http://127.0.0.1:8642/*` (**host permission**) — allows polling the local
+  bridge. The extension deliberately uses `127.0.0.1` (not `localhost`): on
+  IPv6-disabled hosts `localhost` can resolve in ways the loopback listener
+  never sees, which shows up as a permanent `NetworkError` in the extension. Keep this; without it the extension cannot reach
   the server even when both are running.
 
 ## Start the server
@@ -89,11 +91,14 @@ The server cannot see the extension. Check, in order:
    restart Thunderbird, then check the add-ons list shows *thunderbird-archive*
    as enabled.
 3. **Wrong port?** If you set `bridge_port` in `config.toml` to something other
-   than `8642`, the extension (which polls `http://localhost:8642` per its host
+   than `8642`, the extension (which polls `http://127.0.0.1:8642` per its host
    permission) cannot reach it. Keep the port at `8642` or update the
    extension's host permission to match.
-4. **Host permission missing?** Confirm `http://localhost:8642/*` is present in
+4. **Host permission missing?** Confirm `http://127.0.0.1:8642/*` is present in
    the extension's permissions. Without it the extension will not connect.
+5. **Extension sees `NetworkError` on every poll?** This is a CORS failure: the
+   bridge must answer with `Access-Control-Allow-Origin`. Current builds already
+   do. If you run an older server, restart it from current `main`.
 5. **Server + extension agree on loopback?** The bridge binds `127.0.0.1`; if
    something else is already squatting on port 8642, health checks will fail.
 6. **Check `health` again** after the extension loads — `thunderbirdConnected`

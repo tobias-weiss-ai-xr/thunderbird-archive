@@ -19,6 +19,6 @@
     "messagesRead",
     "storage",
     "messagesMove",
-    "http://localhost:8642/*"
+    "http://127.0.0.1:8642/*"
   ]
 }

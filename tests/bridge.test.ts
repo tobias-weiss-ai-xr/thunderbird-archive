@@ -150,4 +150,15 @@ describe('bridge HTTP polling', () => {
     expect(after.thunderbirdConnected).toBe(true);
     expect(after.pendingMessages).toBe(0);
   });
+
+  it('responds with CORS headers so the browser extension can read responses', async () => {
+    const res: any = await fetch(`${base}/api/messages`);
+    // Without this header the MV2 extension background script sees the
+    // correctly-served response as NetworkError and never reads it.
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    // OPTIONS preflight (announce POST uses Content-Type: application/json)
+    const pre = await fetch(`${base}/api/extension-status`, { method: 'OPTIONS' });
+    expect(pre.status).toBe(204);
+    expect(pre.headers.get('access-control-allow-origin')).toBe('*');
+  });
 });
