@@ -1,0 +1,205 @@
+# thunderbird-archive
+
+A **Thunderbird WebExtension + FastMCP server** that archives your email as
+**age-encrypted, content-addressed blobs**. It fetches raw RFC822 messages from
+Thunderbird over a local HTTP polling bridge and writes each one to
+`<archive_dir>/<sha256-of-plaintext>.age`, decryptable only with your age
+secret key.
+
+The toolset is exposed to any MCP client (Claude Desktop, VS Code, ...) as an
+MCP server with six tools (`list_accounts`, `list_folders`, `list_messages`,
+`fetch_message`, `archive_email`, `verify_archive`).
+
+> **Bridge architecture modeled after [thunderbird-mcp](https://github.com/thunderbird-mcp) (MIT).**
+
+## Why / threat model
+
+The point of an archive is that it survives a broken laptop or an emptied
+inbox. The simplest way to make it survive is to put it in a cloud-synced
+folder (Nextcloud, Syncthing, Dropbox, Google Drive, ...) — but you **never
+want mail plaintext in a folder that a third party can read**.
+
+thunderbird-archive solves that:
+
+- Every message is encrypted **before** it is written anywhere, using your
+  [`age`](https://age-encryption.org/) public key.
+- The sync folder holds **only opaque `.age` files** plus a small `state.jsonl`
+  index (message ids, hashes, paths — **never** subject, sender, or body).
+- Your cloud provider, the filesystem, or anyone who steals the sync folder
+  sees only ciphertext; they cannot read a single email.
+
+```
+Thunderbird ──(local loopback bridge)──▶ FastMCP server ──▶ age -r <recipient>
+                                                                    │
+                                              cloud-synced folder   ▼
+                                         ┌─────────────────────────────────┐
+                                         │  .../<sha256>.age   (opaque)   │
+                                         └─────────────────────────────────┘
+```
+
+Keep the age **secret key outside** the synced folder. The blobs are encrypted
+with your public key; the secret key is the **only** recovery path (see
+[Backups](#backups)).
+
+## Quick start
+
+### 1. Generate an age identity
+
+```sh
+age-keygen -o ~/.config/thunderbird-archive/age.key
+```
+
+`age-keygen` prints the matching **public key** (`age1...`) on stdout — copy it.
+Keep `~/.config/thunderbird-archive/age.key` secret.
+
+### 2. Configure
+
+```sh
+cp config.example.toml ~/.config/thunderbird-archive/config.toml
+```
+
+Edit `~/.config/thunderbird-archive/config.toml`:
+
+- `archive_dir` — **point it INSIDE a cloud-synced folder**, e.g.
+  `archive_dir = "~/Nextcloud/email-archive"`. This is where the encrypted
+  blobs live and get synced/backed up.
+- `age_recipient` — the `age1...` public key from step 1.
+- `key_file` — path to the age secret key (**outside** the synced folder).
+  Optional, but enables `verify_archive` and cryptographically-checked dedup.
+
+### 3. Install dependencies
+
+```sh
+bun install
+```
+
+Build the Thunderbird extension (a single `.xpi`):
+
+```sh
+bash scripts/build-xpi.sh
+# → dist/thunderbird-archive.xpi
+```
+
+### 4. Start the MCP server (+ HTTP bridge)
+
+```sh
+ENABLE_HTTP_SERVER=true bun run src/index.ts
+```
+
+- `ENABLE_HTTP_SERVER=true` starts the local HTTP polling bridge that the
+  Thunderbird extension talks to (loopback `127.0.0.1:8642`).
+- `import.meta.main` gates the actual MCP server startup when run as the entry
+  point (so importing the module from tests is side-effect free).
+
+### 5. Install the extension in Thunderbird
+
+1. Open Thunderbird → **Add-ons and Themes** (Ctrl/Cmd+Shift+A).
+2. Click the **gear** icon → **Install Add-on From File...**.
+3. Pick `dist/thunderbird-archive.xpi` and confirm.
+4. The extension polls `http://127.0.0.1:8642` and announces itself. Check
+   `http://127.0.0.1:8642/health` → `thunderbirdConnected: true`.
+
+### 6. Register the MCP client
+
+Point your MCP client at the server as a **stdio** MCP server:
+
+```json
+{
+  "mcpServers": {
+    "thunderbird-archive": {
+      "command": "bun",
+      "args": ["run", "src/index.ts"]
+    }
+  }
+}
+```
+
+(In Claude Desktop this lives in `claude_desktop_config.json`; other clients
+have an equivalent settings screen.) Or, more explicitly: `bun run src/index.ts`.
+
+See [docs/INSTALLATION.md](docs/INSTALLATION.md) for Thunderbird version
+requirements, profile install paths, permissions, and troubleshooting.
+
+## Usage (MCP tools)
+
+All six tools are exposed under the `thunderbird-archive` MCP server:
+
+| Tool | Params | Description |
+|---|---|---|
+| `list_accounts` | `{}` | List all Thunderbird email accounts |
+| `list_folders` | `accountId?` | List folders for all accounts, or one account |
+| `list_messages` | `folderId` (required), `limit?` | List messages in a folder |
+| `fetch_message` | `messageId` (required) | Fetch the raw RFC822 text of a message |
+| `archive_email` | `messageId` (required), `account?`, `folder?` | Fetch a message raw and archive it as an age-encrypted blob |
+| `verify_archive` | `{}` | Verify every blob decrypts and matches its content hash (requires `key_file`) |
+
+### Examples
+
+List your accounts:
+
+```
+list_accounts {}
+```
+
+List folders for one account:
+
+```
+list_folders { "accountId": "account1" }
+```
+
+List messages in a folder (with an optional limit):
+
+```
+list_messages { "folderId": "account1://INBOX", "limit": 20 }
+```
+
+Fetch the raw RFC822 text of a message (this does **not** mark it as read):
+
+```
+fetch_message { "messageId": "abcd1234" }
+```
+
+Archive a message into the encrypted archive:
+
+```
+archive_email { "messageId": "abcd1234", "account": "account1", "folder": "INBOX" }
+```
+
+Returns `{ archived: true, skipped: false, hash, path }` (or `{ skipped: true }`
+if the message was already archived).
+
+Verify the whole archive decrypts and matches its content hashes:
+
+```
+verify_archive {}
+```
+
+## Archiving semantics
+
+- **Append-only.** Archived messages are never deleted or rewritten. A
+  `state.jsonl` line is appended per archived message.
+- **Dedup.** The blob name is the `sha256` of the plaintext, so archiving the
+  same message twice is a no-op → `{ skipped: true }`. When a `key_file`
+  (identity) is configured, dedup decrypts the existing blob and confirms its
+  plaintext hash before skipping; without one it trusts the filename.
+- **No `\Seen` flag.** Archiving never touches message flags — it does not mark
+  anything as read. `fetch_message` uses Thunderbird `messages.getRaw`, the
+  equivalent of IMAP `BODY.PEEK`: Thunderbird stays completely untouched.
+- **Privacy.** Only the sender's own archive is written; the sync folder and
+  state file contain **no** subject, sender, or body — just opaque `.age`
+  blobs and a hash/ID index.
+
+## Backups
+
+Every message is encrypted with your age public key before it is stored; the
+blobs in the synced folder are useless without the key. **The age identity
+(pair) is the ONLY recovery path for your archive.**
+
+- Keep `~/.config/thunderbird-archive/age.key` safe — back it up **offline**
+  (and outside the synced folder).
+- If you lose the secret key, the encrypted blobs **cannot** be recovered —
+  not by us, not by anyone.
+
+## License & attribution
+
+**Bridge architecture modeled after [thunderbird-mcp](https://github.com/thunderbird-mcp) (MIT).**
