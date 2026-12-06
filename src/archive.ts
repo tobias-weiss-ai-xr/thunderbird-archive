@@ -118,7 +118,7 @@ async function appendStateLine(archiveDir: string, entry: Record<string, unknown
   const stateFile = path.join(archiveDir, 'state.jsonl');
   const handle = await open(stateFile, 'a');
   try {
-    await handle.write(`${JSON.stringify(entry)}\n`, 'utf8');
+    await handle.write(`${JSON.stringify(entry)}\n`);
   } finally {
     await handle.close();
   }
