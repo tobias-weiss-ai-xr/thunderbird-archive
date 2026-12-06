@@ -34,7 +34,8 @@ async function callTool(name: string, args: any = {}) {
   try {
     const res: any = await client.callTool({ name, arguments: args });
     const txt = (res.content ?? []).map((c: any) => c.text ?? '').join('');
-    return JSON.parse(txt);
+    try { return JSON.parse(txt); }
+    catch { throw new Error(`non-JSON tool text for ${name}: ${txt.slice(0,400)}`); }
   } catch (e: any) {
     console.error(`  callTool(${name}) protocol error: ${(e.message||e).toString().slice(0,150)}`);
     return { success: false, error: String(e) };
@@ -59,7 +60,7 @@ for (const acct of accounts.accounts ?? []) {
     let a = 0, s = 0;
     for (const m of list) {
       try {
-        const out = await callTool('archive_email', { messageId: m.id, account: acct.id, folder: folder.id });
+        const out = await callTool('archive_email', { messageId: String(m.id), account: acct.id, folder: folder.id });
         if (out.archived) { a++; archived++; } else if (out.skipped) { s++; skipped++; }
       } catch (e: any) {
         failed++;

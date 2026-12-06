@@ -164,7 +164,7 @@ async function handleListMessages(request) {
 
 async function handleFetchRaw(request) {
   try {
-    const raw = await browser.messages.getRaw(request.messageId);
+    const raw = await browser.messages.getRaw(Number(request.messageId));
     return { success: true, raw };
   } catch (error) {
     console.error('[Extension] Failed to fetch raw message:', error);
