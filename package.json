@@ -1,0 +1,18 @@
+{
+  "name": "thunderbird-archive",
+  "version": "0.1.0",
+  "module": "src/index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "ENABLE_HTTP_SERVER=false bun test",
+    "start": "ENABLE_HTTP_SERVER=true bun run src/index.ts"
+  },
+  "dependencies": {
+    "fastmcp": "^4.30.10"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.9.3"
+  }
+}
