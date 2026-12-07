@@ -71,6 +71,7 @@ $('account').addEventListener('change', populateFolders);
 $('tagAfter').addEventListener('change', (e) => saveSetting('tagAfter', e.target.checked));
 $('autoInbox').addEventListener('change', (e) => saveSetting('autoInbox', e.target.checked));
 $('deleteAfter').addEventListener('change', (e) => saveSetting('deleteAfter', e.target.checked));
+$('openSearch') && $('openSearch').addEventListener('click', (e) => { e.preventDefault(); browser.runtime.openOptionsPage(); });
 $('olderThan').addEventListener('change', (e) => saveSetting('olderThanDays', Number(e.target.value)));
 
 function olderThanMs() {

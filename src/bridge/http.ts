@@ -20,6 +20,9 @@
 
 import { serve } from 'bun';
 import { loadConfig } from '../config.ts';
+import { loadIndex, loadStateMap, ageDecrypt, parseHeaders } from '../cli.ts';
+import { blobPathFor } from '../archive.ts';
+import { parseMail } from '../mailtext.ts';
 import { archiveRawMessage } from '../archive.ts';
 import { restoreRaw } from '../restore.ts';
 import type { BridgeRequest, BridgeResponse, MessageId } from '../types/bridge.ts';
@@ -105,7 +108,7 @@ export class Bridge {
         this.messageQueue.delete(messageId);
         this.handedOut.delete(messageId);
         reject(new Error('Timeout waiting for Thunderbird response'));
-      }, message.action === 'sendEmail' || message.action === 'sweep' ? 60000 : 5000);
+      }, message.action === 'sendEmail' || message.action === 'sweep' || message.action === 'importMany' || message.action === 'moveMessages' || message.action === 'dedupeFolder' ? 600000 : 5000);
 
       this.pendingRequests.set(messageId, (response: BridgeResponse) => {
         clearTimeout(timeout);
@@ -250,6 +253,151 @@ export class Bridge {
             return respond(await communicateWithThunderbird({ action, ...rest }));
           } catch (err) {
             return respond({ success: false, error: String(err) });
+          }
+        }
+
+        // Restore every archived message whose Date header falls in a year,
+        // into one Thunderbird folder (bulk import; local folders are fast).
+        if (url.pathname === '/api/restore-year' && req.method === 'POST') {
+          try {
+            const body: any = await req.json();
+            const year = String(body?.year ?? '');
+            const folderId = String(body?.folderId ?? '');
+            if (!/^\d{4}$/.test(year) || !folderId) {
+              return respond({ success: false, error: 'year (YYYY) and folderId are required' }, 400);
+            }
+            const config = loadConfig();
+            const index = await loadIndex(config.archiveDir, config.keyFile!);
+            const all = Object.keys(index).filter((s) => (index[s].date ?? '').includes(' ' + year));
+            const limit = Number(body?.limit ?? 0);
+            const shas = limit > 0 ? all.slice(0, limit) : all;
+            let restored = 0;
+            const failed: string[] = [];
+            const t0 = Date.now();
+            const CHUNK = 100;
+            const blobs: string[] = [];
+            for (const sha of shas) {
+              try {
+                blobs.push(await ageDecrypt(blobPathFor(config.archiveDir, sha), config.keyFile!));
+              } catch (err) {
+                failed.push(sha.slice(0, 12));
+              }
+            }
+            for (let i = 0; i < blobs.length; i += CHUNK) {
+              const items = blobs.slice(i, i + CHUNK).map((raw) => ({ raw }));
+              const out = await communicateWithThunderbird({ action: 'importMany', folderId, items });
+              restored += out?.imported ?? 0;
+              if (out?.failed) failed.push(`chunk-${i}:${out.failed}`);
+            }
+            return respond({ success: true, year, folderId, total: shas.length, restored, failed, elapsedMs: Date.now() - t0 });
+          } catch (err) {
+            return respond({ success: false, error: String(err) }, 500);
+          }
+        }
+
+        // Archive search (headers only) — same local index as the CLI.
+        if (url.pathname === '/api/archive/search') {
+          try {
+            const config = loadConfig();
+            const q = (url.searchParams.get('q') ?? '').toLowerCase();
+            const limit = Math.min(Number(url.searchParams.get('limit') ?? 100), 500);
+            const index = await loadIndex(config.archiveDir, config.keyFile!);
+            const state = await loadStateMap(config.archiveDir);
+            const hits = Object.entries(index)
+              .filter(([, e]) => [e.from, e.to, e.subject, e.date].some((v) => v?.toLowerCase().includes(q)))
+              .sort((a, b) => (b[1].date ?? '').localeCompare(a[1].date ?? ''))
+              .slice(0, limit)
+              .map(([sha, e]) => ({ sha, ...e, folder: state[sha]?.folder ?? '' }));
+            return respond({ success: true, total: hits.length, hits });
+          } catch (err) {
+            return respond({ success: false, error: String(err) }, 500);
+          }
+        }
+
+        // Archive message display (decrypted on demand, never cached to disk).
+        if (url.pathname === '/api/archive/message') {
+          try {
+            const config = loadConfig();
+            const sha = String(url.searchParams.get('sha') ?? '');
+            if (!/^[0-9a-f]{64}$/.test(sha)) return respond({ success: false, error: 'sha required' }, 400);
+            const raw = await ageDecrypt(blobPathFor(config.archiveDir, sha), config.keyFile!);
+            const head = parseHeaders(raw);
+            const mail = parseMail(raw);
+            const state = await loadStateMap(config.archiveDir);
+            return respond({ success: true, sha, ...head, folder: state[sha]?.folder ?? '', messageId: state[sha]?.messageId ?? '', text: mail.text, html: mail.html ?? '' });
+          } catch (err) {
+            return respond({ success: false, error: String(err) }, 500);
+          }
+        }
+
+        // Restore a year into the ORIGINAL folders recorded in state.jsonl.
+        // Uses a local staging folder: bulk import is fast, then move to IMAP
+        // targets in batches (1 message import ~2 s; move ~0.075 s).
+        if (url.pathname === '/api/restore-original' && req.method === 'POST') {
+          try {
+            const body: any = await req.json();
+            const year = String(body?.year ?? '');
+            if (!/^\d{4}$/.test(year)) return respond({ success: false, error: 'year (YYYY) required' }, 400);
+            const onlyFolder = String(body?.folder ?? '');
+            const limit = Number(body?.limit ?? 0);
+            const config = loadConfig();
+            const index = await loadIndex(config.archiveDir, config.keyFile!);
+            const state = await loadStateMap(config.archiveDir);
+            const rows = Object.keys(index)
+              .filter((s) => (index[s].date ?? '').includes(' ' + year))
+              .map((sha) => ({ sha, folder: state[sha]?.folder ?? '' }))
+              .filter((r) => r.folder && r.folder.includes('://') && !r.folder.endsWith('//Trash'))
+              .filter((r) => !onlyFolder || r.folder === onlyFolder)
+              .slice(0, limit > 0 ? limit : undefined);
+            const groups = new Map<string, string[]>();
+            for (const r of rows) {
+              if (!groups.has(r.folder)) groups.set(r.folder, []);
+              groups.get(r.folder)!.push(r.sha);
+            }
+            const summary: Record<string, { total: number; imported: number; failed: number; folderId?: string; error?: string }> = {};
+            const staging = await communicateWithThunderbird({ action: 'ensureFolder', accountId: 'account2', path: ['Restore-Staging'] });
+            if (!staging?.success) return respond({ success: false, error: `staging folder: ${staging?.error}` }, 500);
+            const stagingId = staging.folderId;
+            const IMPORT_CHUNK = 200;
+            const MOVE_CHUNK = 1000;
+            for (const [folder, shas] of groups) {
+              const accountId = folder.slice(0, folder.indexOf('://'));
+              const segments = folder.slice(folder.indexOf('://') + 3).split('/').filter(Boolean);
+              const ensured = await communicateWithThunderbird({ action: 'ensureFolder', accountId, path: segments });
+              if (!ensured?.success) {
+                summary[folder] = { total: shas.length, imported: 0, failed: shas.length, error: ensured?.error };
+                continue;
+              }
+              const targetId = ensured.folderId;
+              const blobs: string[] = [];
+              for (const sha of shas) {
+                try {
+                  blobs.push(await ageDecrypt(blobPathFor(config.archiveDir, sha), config.keyFile!));
+                } catch { /* counted as failed below */ }
+              }
+              let moved = 0;
+              let failed = shas.length - blobs.length;
+              for (let i = 0; i < blobs.length; i += IMPORT_CHUNK) {
+                const items = blobs.slice(i, i + IMPORT_CHUNK).map((raw) => ({ raw }));
+                const out = await communicateWithThunderbird({ action: 'importMany', folderId: stagingId, items, concurrency: 10 });
+                failed += out?.failed ?? 0;
+                const ids = out?.ids ?? [];
+                for (let j = 0; j < ids.length; j += MOVE_CHUNK) {
+                  const chunk = ids.slice(j, j + MOVE_CHUNK);
+                  const mv = await communicateWithThunderbird({ action: 'moveMessages', ids: chunk, folderId: targetId });
+                  if (!mv?.success) failed += chunk.length;
+                  else moved += chunk.length;
+                }
+              }
+              summary[folder] = { total: shas.length, imported: moved, failed, folderId: targetId };
+              console.log('[MCP Server] restore group', folder, moved, '/', shas.length);
+            }
+            const total = Object.values(summary).reduce((a, s) => a + s.total, 0);
+            const imported = Object.values(summary).reduce((a, s) => a + s.imported, 0);
+            const failed = Object.values(summary).reduce((a, s) => a + s.failed, 0);
+            return respond({ success: true, year, total, imported, failed, folders: summary });
+          } catch (err) {
+            return respond({ success: false, error: String(err) }, 500);
           }
         }
 

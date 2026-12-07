@@ -71,7 +71,14 @@ function getHandlerForAction(action) {
     'listMessages': handleListMessages,
     'fetchRaw': handleFetchRaw,
     'importRaw': handleImportRaw,
-    'sweep': handleSweep
+    'sweep': handleSweep,
+    'createFolder': handleCreateFolder,
+    'importMany': handleImportMany,
+    'ensureFolder': handleEnsureFolder,
+    'queryFolders': handleQueryFolders,
+    'moveMessages': handleMoveMessages,
+    'folderInfo': handleFolderInfo,
+    'dedupeFolder': handleDedupeFolder
   };
   return handlers[action];
 }
@@ -161,6 +168,116 @@ async function handleListMessages(request) {
   } catch (error) {
     console.error('[Extension] Failed to list messages:', error);
     throw error;
+  }
+}
+
+// Bulk restore: import many raw messages into one folder in a single RPC.
+// Recreate a folder hierarchy from a path (segments), returning its id.
+async function handleQueryFolders(request) {
+  try {
+    const folders = await browser.folders.query({ accountId: request.accountId });
+    return { success: true, folders: folders.map((f) => ({ id: f.id, name: f.name, path: f.path })) };
+  } catch (e) { return { success: false, error: String(e) }; }
+}
+
+async function handleEnsureFolder(request) {
+  try {
+    console.log('[tba] ensureFolder req', JSON.stringify(request));
+    const accountId = request.accountId;
+    const segments = request.path || [];
+    const all = await browser.folders.query({ accountId });
+    const byPath = new Map(all.map((f) => [f.path, f]));
+    let parentId = null;
+    let curPath = '';
+    for (const seg of segments) {
+      curPath += '/' + seg;
+      let found = byPath.get(curPath);
+      if (!found) {
+        if (parentId == null) {
+          const acct = await browser.accounts.get(accountId);
+          found = await browser.folders.create(acct, seg);
+        } else {
+          found = await browser.folders.create(parentId, seg);
+        }
+        byPath.set(curPath, found);
+      }
+      parentId = found.id;
+    }
+    return { success: true, folderId: parentId };
+  } catch (error) {
+    console.error('[Extension] failed to ensure folder:', String(error));
+    return { success: false, error: String(error) };
+  }
+}
+
+async function handleImportMany(request) {
+  const folderId = request.folderId;
+  const items = request.items || [];
+  const concurrency = Math.max(1, Math.min(request.concurrency || 10, 20));
+  let imported = 0;
+  const ids = [];
+  const errors = [];
+  for (let i = 0; i < items.length; i += concurrency) {
+    const batch = items.slice(i, i + concurrency);
+    const results = await Promise.allSettled(
+      batch.map(async (it) => {
+        const file = new File([it.raw], 'restore.eml', { type: 'message/rfc822' });
+        return browser.messages.import(file, folderId);
+      })
+    );
+    for (const r of results) {
+      if (r.status === 'fulfilled') { imported++; if (r.value && r.value.id != null) ids.push(r.value.id); }
+      else errors.push(String(r.reason));
+    }
+  }
+  return { success: true, imported, failed: errors.length, errors: errors.slice(0, 5), ids };
+}
+
+async function handleDedupeFolder(request) {
+  try {
+    const folderId = request.folderId;
+    const messages = await listMessages(folderId, 200000);
+    const seen = new Set();
+    const dupes = [];
+    for (const m of messages) {
+      const key = m.headerMessageId || `no-id:${m.id}`;
+      if (seen.has(key)) dupes.push(m.id);
+      else seen.add(key);
+    }
+    if (dupes.length) await browser.messages.delete(dupes, { deletePermanently: true });
+    return { success: true, scanned: messages.length, duplicates: dupes.length, deleted: dupes.length };
+  } catch (error) {
+    return { success: false, error: String(error) };
+  }
+}
+
+async function handleFolderInfo(request) {
+  try {
+    const info = await browser.folders.getFolderInfo(request.folderId);
+    return { success: true, folderId: request.folderId, totalMessageCount: info.totalMessageCount, newMessageCount: info.newMessageCount };
+  } catch (error) {
+    return { success: false, error: String(error) };
+  }
+}
+
+async function handleMoveMessages(request) {
+  try {
+    const ids = (request.ids || []).map(Number);
+    await browser.messages.move(ids, request.folderId);
+    return { success: true, moved: ids.length };
+  } catch (error) {
+    return { success: false, error: String(error) };
+  }
+}
+
+async function handleCreateFolder(request) {
+  try {
+    const parentId = request.parentId || request.accountId;
+    const folder = await browser.folders.create(parentId, request.name);
+    return { success: true, folderId: folder.id, name: folder.name };
+  } catch (error) {
+    console.error('[Extension] failed to create folder:', String(error));
+    return { success: false, error: String(error) };
   }
 }
 
@@ -359,7 +476,17 @@ browser.menus.create({
   contexts: ['message_list']
 });
 
+browser.menus.create({
+  id: 'tba-search-archive',
+  title: 'Archiv durchsuchen',
+  contexts: ['tools_menu']
+});
+
 browser.menus.onClicked.addListener(async (info) => {
+  if (info.menuItemId === 'tba-search-archive' || info.menuItemId === 'tba-search-archive-tools') {
+    browser.runtime.openOptionsPage();
+    return;
+  }
   const msgs = (info.selectedMessages && info.selectedMessages.messages) || [];
   if (!msgs.length) return;
   const s = await getSettings();

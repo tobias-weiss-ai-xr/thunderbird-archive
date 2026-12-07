@@ -10,14 +10,16 @@
 // Usage:
 //   bun run src/cli.ts search <text>        subject/from/to/date match list
 //   bun run src/cli.ts show <sha[:prefix]>  print the full raw message
+//   bun run src/cli.ts open <sha[:prefix]>  open the message in your mail app (.eml)
 //   bun run src/cli.ts restore <sha> <folderId>  re-import into TB (needs running server)
 //   bun run src/cli.ts reindex              force a fresh index build
 
 import { spawn } from 'node:child_process';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { loadConfig } from './config.ts';
+import { blobPathFor, walkBlobs } from './archive.ts';
 
 export interface IndexEntry {
   from?: string;
@@ -29,7 +31,7 @@ export type Index = Record<string, IndexEntry>; // sha256 -> headers
 
 const INDEX_FILE = join(homedir(), '.cache', 'thunderbird-archive', 'index.json');
 
-function ageDecrypt(file: string, keyFile: string): Promise<string> {
+export function ageDecrypt(file: string, keyFile: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn('age', ['--decrypt', '-i', keyFile, file]);
     const chunks: Buffer[] = [];
@@ -73,10 +75,10 @@ export function parseHeaders(raw: string): IndexEntry {
 
 /** Read the raw blob for every hash not yet indexed; returns the updated index. */
 export async function buildIndex(archiveDir: string, keyFile: string, index: Index): Promise<Index> {
-  const files = (await readdir(archiveDir)).filter((f) => f.endsWith('.age'));
+  const files = await walkBlobs(archiveDir);
   let done = 0;
   for (const f of files) {
-    const sha = f.slice(0, -'.age'.length);
+    const sha = f.slice(f.lastIndexOf('/') + 1, -'.age'.length);
     if (index[sha]) continue;
     try {
       const raw = await ageDecrypt(join(archiveDir, f), keyFile);
@@ -91,7 +93,7 @@ export async function buildIndex(archiveDir: string, keyFile: string, index: Ind
   return index;
 }
 
-async function loadIndex(archiveDir: string, keyFile: string, force = false): Promise<Index> {
+export async function loadIndex(archiveDir: string, keyFile: string, force = false): Promise<Index> {
   let index: Index = {};
   if (!force) {
     try {
@@ -100,12 +102,12 @@ async function loadIndex(archiveDir: string, keyFile: string, force = false): Pr
       /* first run */
     }
   }
-  const blobs = (await readdir(archiveDir)).filter((f) => f.endsWith('.age')).map((f) => f.slice(0, -4));
+  const blobs = (await walkBlobs(archiveDir)).map((f) => f.slice(f.lastIndexOf('/') + 1, -4));
   if (force || blobs.some((b) => !index[b])) await buildIndex(archiveDir, keyFile, index);
   return index;
 }
 
-async function loadStateMap(archiveDir: string): Promise<Record<string, { folder?: string; messageId?: string }>> {
+export async function loadStateMap(archiveDir: string): Promise<Record<string, { folder?: string; messageId?: string }>> {
   const map: Record<string, { folder?: string; messageId?: string }> = {};
   try {
     for (const line of (await readFile(join(archiveDir, 'state.jsonl'), 'utf8')).split('\n')) {
@@ -129,7 +131,7 @@ async function main() {
     process.exit(1);
   }
   if (!cmd || cmd === 'help' || cmd === '-h') {
-    console.log('usage: bun run src/cli.ts search <text> | show <sha> | reindex');
+    console.log('usage: bun run src/cli.ts search <text> | show <sha> | open <sha> | restore <sha> <folder> | reindex');
     return;
   }
   if (cmd === 'reindex') {
@@ -177,6 +179,20 @@ async function main() {
     console.log(out.success ? `wiederhergestellt: ${sha.slice(0, 12)}… → ${folderId}` : `FEHLER: ${out.error}`);
     process.exit(out.success ? 0 : 1);
   }
+  if (cmd === 'open') {
+    const prefix = args[0];
+    const sha = Object.keys(index).find((s) => s.startsWith(prefix || ''));
+    if (!sha) {
+      console.error(`no blob with hash prefix: ${prefix}`);
+      process.exit(1);
+    }
+    const raw = await ageDecrypt(blobPathFor(config.archiveDir, sha), config.keyFile);
+    const tmp = join(tmpdir(), `archiv-${sha.slice(0, 12)}.eml`);
+    await writeFile(tmp, raw);
+    spawn('xdg-open', [tmp], { detached: true, stdio: 'ignore' }).unref();
+    console.log(`geöffnet: ${tmp}`);
+    return;
+  }
   if (cmd === 'show') {
     const prefix = args[0];
     const sha = Object.keys(index).find((s) => s.startsWith(prefix));
@@ -184,7 +200,7 @@ async function main() {
       console.error(`no blob with hash prefix: ${prefix}`);
       process.exit(1);
     }
-    process.stdout.write(await ageDecrypt(join(config.archiveDir, sha + '.age'), config.keyFile));
+    process.stdout.write(await ageDecrypt(blobPathFor(config.archiveDir, sha), config.keyFile));
     return;
   }
   console.error(`unknown command: ${cmd}`);

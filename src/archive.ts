@@ -89,8 +89,14 @@ function runAge(args: string[], input?: string | Uint8Array): Promise<AgeResult>
   });
 }
 
-function blobPathFor(archiveDir: string, hash: string): string {
-  return path.join(archiveDir, `${hash}.age`);
+/**
+ * Sharded blob path: <archiveDir>/<sha[0:2]>/<sha>.age.
+ * 256 subdirectories keep any single folder well below the shell/filesystem
+ * limits (17k+ files in one dir caused "Argument list too long" in ls and
+ * stressed the Nextcloud sync client). Content addressing is unchanged.
+ */
+export function blobPathFor(archiveDir: string, hash: string): string {
+  return path.join(archiveDir, hash.slice(0, 2), `${hash}.age`);
 }
 
 async function exists(p: string): Promise<boolean> {
@@ -174,6 +180,7 @@ export async function archiveRawMessage(opts: ArchiveRawMessageOptions): Promise
   }
 
   const blobPath = blobPathFor(archiveDir, hash);
+  await mkdir(path.dirname(blobPath), { recursive: true });
 
   // ---- Dedup guard ---------------------------------------------------------
   if (await exists(blobPath)) {
@@ -302,12 +309,27 @@ export type VerifyArchiveOutcome = VerifyArchiveResult | { success: false; error
  * Decrypt every `*.age` blob in archiveDir with the identity and confirm the
  * plaintext sha256 matches the blob file name.
  */
+/** Recursively list *.age files relative to archiveDir (sharded layout). */
+export async function walkBlobs(archiveDir: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const entry of await readdir(archiveDir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      for (const inner of await walkBlobs(path.join(archiveDir, entry.name))) {
+        out.push(path.join(entry.name, inner));
+      }
+    } else if (entry.name.endsWith('.age')) {
+      out.push(entry.name);
+    }
+  }
+  return out;
+}
+
 export async function verifyArchive(opts: VerifyArchiveOptions): Promise<VerifyArchiveOutcome> {
   const { archiveDir, ageIdentityFile } = opts;
 
   let blobs: string[];
   try {
-    blobs = (await readdir(archiveDir)).filter((name) => name.endsWith('.age'));
+    blobs = await walkBlobs(archiveDir);
   } catch (err) {
     return { success: false, error: `failed to read archive dir: ${String(err)}` };
   }
@@ -318,23 +340,25 @@ export async function verifyArchive(opts: VerifyArchiveOptions): Promise<VerifyA
 
   for (const name of blobs) {
     total += 1;
-    const expectedHash = name.slice(0, -'.age'.length);
-    const blobPath = path.join(archiveDir, name);
+    const rel = name; // <prefix>/<hash>.age relative to archiveDir
+    const expectedHash = path.basename(rel).slice(0, -'.age'.length);
+    const blobPath = path.join(archiveDir, rel);
+    const label = path.basename(rel);
     try {
       const blobBytes = await readFile(blobPath);
       const result = await runAge(['--decrypt', '-i', ageIdentityFile], blobBytes);
       if (result.code !== 0) {
-        corrupted.push(name);
+        corrupted.push(label);
         continue;
       }
       const actualHash = createHash('sha256').update(result.stdout).digest('hex');
       if (actualHash === expectedHash) {
         verified += 1;
       } else {
-        corrupted.push(name);
+        corrupted.push(label);
       }
     } catch (err) {
-      corrupted.push(name);
+      corrupted.push(label);
     }
   }
 

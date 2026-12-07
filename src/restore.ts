@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import type { AppConfig } from './config.ts';
 import { communicateWithThunderbird } from './bridge/http.ts';
+import { blobPathFor } from './archive.ts';
 
 export interface RestoreOutcome {
   success: boolean;
@@ -38,7 +39,7 @@ export async function restoreRaw(
   if (!/^[0-9a-f]{64}$/.test(sha)) return { success: false, error: 'sha must be a 64-char hex digest' };
   let raw: string;
   try {
-    raw = await ageDecrypt(join(config.archiveDir, `${sha}.age`), config.keyFile);
+    raw = await ageDecrypt(blobPathFor(config.archiveDir, sha), config.keyFile);
   } catch (err) {
     return { success: false, error: `blob not decryptable: ${String(err)}` };
   }

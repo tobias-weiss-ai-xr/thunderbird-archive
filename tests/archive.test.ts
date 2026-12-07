@@ -14,7 +14,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { archiveRawMessage, sha256Hex, verifyArchive } from '../src/archive.ts';
+import { archiveRawMessage, sha256Hex, verifyArchive, blobPathFor, walkBlobs } from '../src/archive.ts';
 import type { ArchiveRawMessageResult, VerifyArchiveResult } from '../src/archive.ts';
 
 interface AgeKeyPair {
@@ -82,7 +82,7 @@ afterEach(async () => {
 });
 
 function listBlobs(): Promise<string[]> {
-  return readdir(archiveDir).then((names) => names.filter((n) => n.endsWith('.age')));
+  return walkBlobs(archiveDir).then((rels) => rels.map((r) => path.basename(r)));
 }
 
 describe('archiveRawMessage', () => {
@@ -119,7 +119,7 @@ describe('archiveRawMessage', () => {
     })) as ArchiveRawMessageResult;
     expect(result.success).toBe(true);
 
-    const blobBytes = await readFile(path.join(archiveDir, `${hash}.age`));
+    const blobBytes = await readFile(blobPathFor(archiveDir, hash));
     const decrypted = await run('age', ['--decrypt', '-i', identityFile], blobBytes);
     expect(decrypted.code).toBe(0);
     expect(decrypted.stdout.toString('utf8')).toBe(raw);
@@ -241,7 +241,7 @@ describe('verifyArchive', () => {
     // DIFFERENT plaintext: it decrypts fine but no longer matches its name.
     const encB = await run('age', ['-r', ageRecipient], rawB);
     expect(encB.code).toBe(0);
-    await writeFile(path.join(archiveDir, `${hashA}.age`), encB.stdout);
+    await writeFile(blobPathFor(archiveDir, hashA), encB.stdout);
 
     const verify = (await verifyArchive({
       archiveDir,
@@ -251,6 +251,6 @@ describe('verifyArchive', () => {
     expect(verify.success).toBe(true);
     expect(verify.total).toBe(1);
     expect(verify.verified).toBe(0);
-    expect(verify.corrupted).toEqual([`${hashA}.age`]);
+    expect(verify.corrupted).toEqual(['' + `${hashA}.age`]);
   });
 });

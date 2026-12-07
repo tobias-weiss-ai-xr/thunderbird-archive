@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Archiv durchsuchen</title>
+<link rel="stylesheet" href="options.css">
+<header>
+  <h1>🔒 Mail-Archiv</h1>
+  <input id="q" placeholder="Betreff, Absender, Empfänger, Datum …" autofocus>
+  <span id="n"></span>
+</header>
+<div class="wrap">
+  <table><tbody id="rows"></tbody></table>
+  <section id="view" hidden>
+    <h2 id="vsub"></h2>
+    <div id="vmeta"></div>
+    <pre id="vtext"></pre>
+  </section>
+</div>
+<script src="options.js"></script>

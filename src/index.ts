@@ -18,6 +18,9 @@ import type { Content } from 'fastmcp';
 import { startHTTPServer } from './bridge/http.ts';
 import { NOT_CONNECTED_ERROR, communicateWithThunderbird } from './bridge/http.ts';
 import { restoreRaw } from './restore.ts';
+import { loadIndex, loadStateMap, ageDecrypt, parseHeaders } from './cli.ts';
+import { blobPathFor } from './archive.ts';
+import { parseMail } from './mailtext.ts';
 import { loadConfig } from './config.ts';
 import type { AppConfig } from './config.ts';
 import { archiveRawMessage, verifyArchive } from './archive.ts';
@@ -242,6 +245,46 @@ const toolDefinitions: ToolDefinition[] = [
         return await communicateWithThunderbird({ action: 'sweep', ...(params ?? {}) });
       } catch (err) {
         return { success: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+  },
+  {
+    name: "search_archive",
+    description: 'Search the encrypted archive by subject/from/to/date. Header-only index, local cache.',
+    parameters: {
+      query: { type: 'string', required: true },
+      limit: { type: 'number', required: false }
+    },
+    handler: async (params?: any) => {
+      const config = getConfig();
+      const q = String(params?.query ?? '').toLowerCase();
+      const limit = Math.min(Number(params?.limit ?? 100), 500);
+      const index = await loadIndex(config.archiveDir, config.keyFile!);
+      const state = await loadStateMap(config.archiveDir);
+      const hits = Object.entries(index)
+        .filter(([, e]) => [e.from, e.to, e.subject, e.date].some((v) => v?.toLowerCase().includes(q)))
+        .sort((a, b) => (b[1].date ?? '').localeCompare(a[1].date ?? ''))
+        .slice(0, limit)
+        .map(([sha, e]) => ({ sha, ...e, folder: state[sha]?.folder ?? '' }));
+      return { success: true, total: hits.length, hits };
+    }
+  },
+  {
+    name: "get_archived_message",
+    description: 'Decrypt one archived blob and return headers + readable text body.',
+    parameters: { sha: { type: 'string', required: true } },
+    handler: async (params?: any) => {
+      const config = getConfig();
+      const sha = String(params?.sha ?? '');
+      if (!/^[0-9a-f]{64}$/.test(sha)) return { success: false, error: 'sha required' };
+      try {
+        const raw = await ageDecrypt(blobPathFor(config.archiveDir, sha), config.keyFile!);
+        const head = parseHeaders(raw);
+        const mail = parseMail(raw);
+        const state = await loadStateMap(config.archiveDir);
+        return { success: true, sha, ...head, folder: state[sha]?.folder ?? '', messageId: state[sha]?.messageId ?? '', text: mail.text };
+      } catch (err) {
+        return { success: false, error: String(err) };
       }
     }
   },
