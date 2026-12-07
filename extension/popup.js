@@ -48,6 +48,7 @@ async function populateFolders() {
   };
   roots.forEach((f) => add(f, 0));
   if (sel.options.length) sel.selectedIndex = 0;
+  await loadFolderRule();
 }
 
 async function restoreSettings() {
@@ -73,6 +74,34 @@ $('autoInbox').addEventListener('change', (e) => saveSetting('autoInbox', e.targ
 $('deleteAfter').addEventListener('change', (e) => saveSetting('deleteAfter', e.target.checked));
 $('openSearch') && $('openSearch').addEventListener('click', (e) => { e.preventDefault(); browser.runtime.openOptionsPage(); });
 $('olderThan').addEventListener('change', (e) => saveSetting('olderThanDays', Number(e.target.value)));
+
+async function loadFolderRule() {
+  const id = $('folder').value;
+  const s = await browser.storage.local.get({ folderRules: {} });
+  const r = s.folderRules[id];
+  $('folderRule').value = r && typeof r.olderThanDays === 'number' ? String(r.olderThanDays) : '';
+  await renderRules();
+}
+
+async function renderRules() {
+  const s = await browser.storage.local.get({ folderRules: {} });
+  const parts = Object.entries(s.folderRules).map(([id, r]) => `${id.replace(/^.*:\/\//, '')} → ${r.olderThanDays} Tage`);
+  $('ruleNote').textContent = parts.length ? 'Eigene Regeln: ' + parts.join(', ') : 'Keine eigenen Regeln.';
+}
+
+$('folder').addEventListener('change', loadFolderRule);
+
+$('saveFolderRule').addEventListener('click', async () => {
+  const id = $('folder').value;
+  if (!id) return;
+  const s = await browser.storage.local.get({ folderRules: {} });
+  const val = $('folderRule').value;
+  if (val === '') delete s.folderRules[id];
+  else s.folderRules[id] = { olderThanDays: Number(val) };
+  await browser.storage.local.set({ folderRules: s.folderRules });
+  $('status').textContent = 'Regel gespeichert';
+  await renderRules();
+});
 
 function olderThanMs() {
   const days = Number($('olderThan').value);

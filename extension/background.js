@@ -287,7 +287,7 @@ async function handleCreateFolder(request) {
 async function handleSweep(request) {
   const s = await getSettings();
   const days = typeof request.olderThanDays === 'number' ? request.olderThanDays : s.olderThanDays;
-  const cutoff = days > 0 ? Date.now() - days * 86400000 : undefined;
+  const fallback = days > 0 ? Date.now() - days * 86400000 : undefined;
   const skipUnread = request.skipUnread !== false;
   const accounts = await browser.accounts.list();
   const items = [];
@@ -297,6 +297,7 @@ async function handleSweep(request) {
     const walk = (f) => { all.push(f); (f.subFolders || []).forEach(walk); };
     roots.forEach(walk);
     for (const f of all) {
+      const cutoff = folderCutoff(f.id, s.folderRules, fallback);
       const msgs = await listMessages(f.id, 100000);
       for (const m of msgs) {
         if (cutoff) {
@@ -351,7 +352,7 @@ const ARCHIVE_ENDPOINT = `${MCP_SERVER_URL}/api/archive`;
 const TAG_KEY = 'archived';
 
 async function getSettings() {
-  return browser.storage.local.get({ tagAfter: false, autoInbox: false, deleteAfter: true, olderThanDays: 5475, lastRun: null });
+  return browser.storage.local.get({ tagAfter: false, autoInbox: false, deleteAfter: true, olderThanDays: 5475, folderRules: {}, lastRun: null });
 }
 
 function setBadge(text) {
@@ -439,7 +440,15 @@ async function runJob(items, opts) {
 }
 
 /** Flatten the folder subtree (or single folder) rooted at rootId. */
-async function folderSubtree(rootId, recurse) {
+async function folderCutoff(folderId, folderRules, fallbackMs) {
+  const r = folderRules && folderRules[folderId];
+  if (r && Object.prototype.hasOwnProperty.call(r, 'olderThanDays')) {
+    return r.olderThanDays > 0 ? Date.now() - r.olderThanDays * 86400000 : undefined;
+  }
+  return fallbackMs;
+}
+
+function folderSubtree(rootId, recurse) {
   const accountId = rootId.split('//')[0];
   const tree = await browser.folders.getSubFolders(accountId, recurse);
   let found;
@@ -454,14 +463,15 @@ async function folderSubtree(rootId, recurse) {
 
 // olderThanMs: keep only messages whose Date header is older than this epoch-ms
 // cutoff (undefined = no age filter).
-async function itemsFromFolders(folders, accountId, olderThanMs) {
+async function itemsFromFolders(folders, accountId, olderThanMs, folderRules) {
   const items = [];
   for (const f of folders) {
+    const cutoff = folderCutoff(f.id, folderRules, olderThanMs);
     const msgs = await listMessages(f.id, 100000);
     for (const m of msgs) {
-      if (olderThanMs) {
+      if (cutoff) {
         const t = m.date ? Date.parse(m.date) : NaN;
-        if (Number.isNaN(t) || t >= olderThanMs) continue;
+        if (Number.isNaN(t) || t >= cutoff) continue;
       }
       items.push({ messageId: String(m.id), account: accountId || f.id.split('//')[0], folder: f.id, read: !!m.read });
     }
@@ -496,11 +506,13 @@ browser.menus.onClicked.addListener(async (info) => {
 // --- Popup commands -------------------------------------------------------
 browser.runtime.onMessage.addListener(async (req) => {
   if (req.cmd === 'archiveFolder') {
+    const s = await getSettings();
     const folders = await folderSubtree(req.folderId, !!req.recurse);
-    const items = await itemsFromFolders(folders, undefined, req.olderThanMs);
+    const items = await itemsFromFolders(folders, undefined, req.olderThanMs, s.folderRules);
     return runJob(items, { tagAfter: !!req.tagAfter, deleteAfter: !!req.deleteAfter });
   }
   if (req.cmd === 'archiveAll') {
+    const s = await getSettings();
     const accounts = await browser.accounts.list();
     const items = [];
     for (const acct of accounts) {
@@ -508,7 +520,7 @@ browser.runtime.onMessage.addListener(async (req) => {
       const all = [];
       const walk = (f) => { all.push(f); (f.subFolders || []).forEach(walk); };
       roots.forEach(walk);
-      items.push(...(await itemsFromFolders(all, acct.id, req.olderThanMs)));
+      items.push(...(await itemsFromFolders(all, acct.id, req.olderThanMs, s.folderRules)));
     }
     return runJob(items, { tagAfter: !!req.tagAfter, deleteAfter: !!req.deleteAfter });
   }
@@ -532,7 +544,7 @@ browser.alarms.onAlarm.addListener(async (a) => {
   for (const acct of accounts) {
     const roots = await browser.folders.getSubFolders(acct.id, false);
     const inboxes = roots.filter((f) => (f.specialUse || []).includes('inbox'));
-    const items = await itemsFromFolders(inboxes, acct.id, cutoff);
+    const items = await itemsFromFolders(inboxes, acct.id, cutoff, s.folderRules);
     if (items.length) await runJob(items, { tagAfter: s.tagAfter, deleteAfter: s.deleteAfter });
   }
 });
