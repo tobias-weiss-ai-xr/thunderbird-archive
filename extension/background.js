@@ -264,11 +264,17 @@ async function folderSubtree(rootId, recurse) {
   return out;
 }
 
-async function itemsFromFolders(folders, accountId) {
+// olderThanMs: keep only messages whose Date header is older than this epoch-ms
+// cutoff (undefined = no age filter).
+async function itemsFromFolders(folders, accountId, olderThanMs) {
   const items = [];
   for (const f of folders) {
     const msgs = await listMessages(f.id, 100000);
     for (const m of msgs) {
+      if (olderThanMs) {
+        const t = m.date ? Date.parse(m.date) : NaN;
+        if (Number.isNaN(t) || t >= olderThanMs) continue;
+      }
       items.push({ messageId: String(m.id), account: accountId || f.id.split('//')[0], folder: f.id });
     }
   }
@@ -293,7 +299,7 @@ browser.menus.onClicked.addListener(async (info) => {
 browser.runtime.onMessage.addListener(async (req) => {
   if (req.cmd === 'archiveFolder') {
     const folders = await folderSubtree(req.folderId, !!req.recurse);
-    const items = await itemsFromFolders(folders);
+    const items = await itemsFromFolders(folders, undefined, req.olderThanMs);
     return runJob(items, { tagAfter: !!req.tagAfter });
   }
   if (req.cmd === 'archiveAll') {
@@ -304,7 +310,7 @@ browser.runtime.onMessage.addListener(async (req) => {
       const all = [];
       const walk = (f) => { all.push(f); (f.subFolders || []).forEach(walk); };
       roots.forEach(walk);
-      items.push(...(await itemsFromFolders(all, acct.id)));
+      items.push(...(await itemsFromFolders(all, acct.id, req.olderThanMs)));
     }
     return runJob(items, { tagAfter: !!req.tagAfter });
   }

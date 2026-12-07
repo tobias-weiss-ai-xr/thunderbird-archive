@@ -69,6 +69,11 @@ $('account').addEventListener('change', populateFolders);
 $('tagAfter').addEventListener('change', (e) => saveSetting('tagAfter', e.target.checked));
 $('autoInbox').addEventListener('change', (e) => saveSetting('autoInbox', e.target.checked));
 
+function olderThanMs() {
+  const days = Number($('olderThan').value);
+  return days > 0 ? Date.now() - days * 86400000 : undefined;
+}
+
 $('archiveFolder').addEventListener('click', async () => {
   if (!$('folder').value) return;
   $('status').textContent = 'Job gestartet…';
@@ -76,14 +81,15 @@ $('archiveFolder').addEventListener('click', async () => {
     cmd: 'archiveFolder',
     folderId: $('folder').value,
     recurse: $('recurse').checked,
-    tagAfter: $('tagAfter').checked
+    tagAfter: $('tagAfter').checked,
+    olderThanMs: olderThanMs()
   });
   setTimeout(() => window.close(), 400);
 });
 
 $('archiveAll').addEventListener('click', async () => {
   $('status').textContent = 'Vollarchivierung gestartet…';
-  await browser.runtime.sendMessage({ cmd: 'archiveAll', tagAfter: $('tagAfter').checked });
+  await browser.runtime.sendMessage({ cmd: 'archiveAll', tagAfter: $('tagAfter').checked, olderThanMs: olderThanMs() });
   setTimeout(() => window.close(), 400);
 });
 

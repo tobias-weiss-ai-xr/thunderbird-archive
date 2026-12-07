@@ -142,8 +142,12 @@ thunderbird-archive). Its popup is the control center:
 - **Status dot** — green = extension + server connected, yellow = server up but
   extension silent, red = server not running.
 - **Konto/Ordner picker** + *Unterordner einbeziehen* → *Ordner archivieren*.
-- **Alle archivieren** — full sweep over every folder of every account
-  (incremental: existing blobs are skipped, so it doubles as an "sync now").
+- **Alles archivieren** — sweep over every folder of every account, with an
+  **age filter** (*älter als 1 Monat / 6 Monate / 1 Jahr*): archive everything
+  except recent mail, or the whole lot. Incremental by design — existing blobs
+  are skipped, so every run is also a "sync now".
+  The filter applies to both folder and full sweeps, never to the context-menu
+  selection (there you chose the messages yourself).
 - **Tag „archiviert“ setzen** — optional keyword tag on newly archived
   messages (auto-created with a green color; the only TB-side modification the
   UI ever makes, off by default).
