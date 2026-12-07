@@ -227,6 +227,25 @@ const toolDefinitions: ToolDefinition[] = [
   }
 ,
   {
+    name: "archive_sweep",
+    description:
+      'Trigger the extension to archive (and, per its stored setting, delete) every ' +
+      'folder of every account. Returns immediately after enumeration.',
+    parameters: {
+      olderThanDays: { type: 'number', required: false, description: 'age cutoff in days; 0 = no filter; omitted = stored setting' },
+      skipUnread: { type: 'boolean', required: false, description: 'skip unread messages (default true for remote sweeps)' },
+      tagAfter: { type: 'boolean', required: false },
+      deleteAfter: { type: 'boolean', required: false }
+    },
+    handler: async (params?: any) => {
+      try {
+        return await communicateWithThunderbird({ action: 'sweep', ...(params ?? {}) });
+      } catch (err) {
+        return { success: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+  },
+  {
     name: "restore_email",
     description:
       'Decrypt an archived blob (verifying its content hash) and re-import the ' +

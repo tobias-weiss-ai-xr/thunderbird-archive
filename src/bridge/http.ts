@@ -105,7 +105,7 @@ export class Bridge {
         this.messageQueue.delete(messageId);
         this.handedOut.delete(messageId);
         reject(new Error('Timeout waiting for Thunderbird response'));
-      }, message.action === 'sendEmail' ? 15000 : 5000);
+      }, message.action === 'sendEmail' || message.action === 'sweep' ? 60000 : 5000);
 
       this.pendingRequests.set(messageId, (response: BridgeResponse) => {
         clearTimeout(timeout);
@@ -216,6 +216,7 @@ export class Bridge {
               return respond({ success: false, error: 'raw must be a string' }, 400);
             }
             const config = loadConfig();
+            console.log('[MCP Server] POST /api/archive', String(body.raw.length) + 'B');
             const outcome = await archiveRawMessage({
               raw: body.raw,
               archiveDir: config.archiveDir,
@@ -237,6 +238,28 @@ export class Bridge {
             return respond(await restoreRaw(loadConfig(), String(body?.sha ?? ''), String(body?.folderId ?? '')));
           } catch (err) {
             return respond({ success: false, error: String(err) }, 400);
+          }
+        }
+
+        // Generic RPC passthrough (list_accounts/list_folders/list_messages/fetchRaw…)
+        if (url.pathname === '/api/rpc' && req.method === 'POST') {
+          try {
+            const body: any = await req.json();
+            const { action, ...rest } = body ?? {};
+            if (!action) return respond({ success: false, error: 'action required' }, 400);
+            return respond(await communicateWithThunderbird({ action, ...rest }));
+          } catch (err) {
+            return respond({ success: false, error: String(err) });
+          }
+        }
+
+        // Sweep trigger for shell/cron use (same RPC the MCP tool wraps)
+        if (url.pathname === '/api/sweep' && req.method === 'POST') {
+          try {
+            const body: any = await req.json().catch(() => ({}));
+            return respond(await communicateWithThunderbird({ action: 'sweep', ...(body ?? {}) }));
+          } catch (err) {
+            return respond({ success: false, error: String(err) });
           }
         }
 

@@ -70,7 +70,8 @@ function getHandlerForAction(action) {
     'listFolders': handleListFolders,
     'listMessages': handleListMessages,
     'fetchRaw': handleFetchRaw,
-    'importRaw': handleImportRaw
+    'importRaw': handleImportRaw,
+    'sweep': handleSweep
   };
   return handlers[action];
 }
@@ -163,6 +164,44 @@ async function handleListMessages(request) {
   }
 }
 
+// Remote-initiated sweep over every folder of every account. Returns as soon
+// as enumeration is done (progress via badge); defaults protect unread mail
+// for unattended callers — the UI checkbox passes its choice explicitly.
+async function handleSweep(request) {
+  const s = await getSettings();
+  const days = typeof request.olderThanDays === 'number' ? request.olderThanDays : s.olderThanDays;
+  const cutoff = days > 0 ? Date.now() - days * 86400000 : undefined;
+  const skipUnread = request.skipUnread !== false;
+  const accounts = await browser.accounts.list();
+  const items = [];
+  for (const acct of accounts) {
+    const roots = await browser.folders.getSubFolders(acct.id, true);
+    const all = [];
+    const walk = (f) => { all.push(f); (f.subFolders || []).forEach(walk); };
+    roots.forEach(walk);
+    for (const f of all) {
+      const msgs = await listMessages(f.id, 100000);
+      for (const m of msgs) {
+        if (cutoff) {
+          const t = m.date ? Date.parse(m.date) : NaN;
+          if (Number.isNaN(t) || t >= cutoff) continue;
+        }
+        // unread items are enumerated (they may be provably archived already);
+        // runJob protects them on fresh archive when skipUnread is not false
+        if (skipUnread && !m.read) items.push({ messageId: String(m.id), account: acct.id, folder: f.id, read: false });
+        else items.push({ messageId: String(m.id), account: acct.id, folder: f.id, read: true });
+      }
+    }
+  }
+  runJob(items, {
+    tagAfter: typeof request.tagAfter === 'boolean' ? request.tagAfter : s.tagAfter,
+    deleteAfter: typeof request.deleteAfter === 'boolean' ? request.deleteAfter : s.deleteAfter,
+    forceDeleteUnread: skipUnread === false
+  }).then((sum) => console.log('[tba] runJob resolved', JSON.stringify(sum)))
+    .catch((e) => console.error('[tba] runJob REJECTED:', String(e), e && e.stack));
+  return { success: true, started: items.length };
+}
+
 // Restore path: import a raw message (from the archive) into a folder.
 async function handleImportRaw(request) {
   try {
@@ -203,10 +242,17 @@ function setBadge(text) {
 }
 
 async function ensureTagDefined() {
-  const tags = await browser.messages.listTags();
-  if (!tags.find((t) => t.key === TAG_KEY)) {
-    await browser.messages.createTag(TAG_KEY, { name: 'Archiviert', color: '#00875a' });
+  try {
+    const tags = await browser.messages.listTags();
+    if (!tags.find((t) => t.key === TAG_KEY)) {
+      await browser.messages.createTag({ key: TAG_KEY, name: 'Archiviert', color: '#00875a' });
+    }
+  } catch (error) {
+    // tagging is cosmetic — never abort an archive job over it
+    console.warn('[tba] ensureTagDefined failed, continuing without tags:', String(error));
+    return false;
   }
+  return true;
 }
 
 async function tagMessage(messageId) {
@@ -225,7 +271,7 @@ async function runJob(items, opts) {
   jobRunning = true;
   const summary = { at: Date.now(), archived: 0, skipped: 0, failed: 0, deleted: 0 };
   try {
-    if (opts.tagAfter) await ensureTagDefined();
+    if (opts.tagAfter && !(await ensureTagDefined())) opts = { ...opts, tagAfter: false };
     for (const it of items) {
       try {
         const raw = await browser.messages.getRaw(Number(it.messageId));
@@ -245,8 +291,12 @@ async function runJob(items, opts) {
           if (opts.tagAfter) await tagMessage(it.messageId);
         }
         // skipped => the blob already exists with the right content: the
-        // message is provably in the archive, so leaving is always allowed.
-        if (opts.deleteAfter) {
+        // message is provably in the archive, so leaving is allowed even when
+        // unread. A freshly archived UNREAD message stays in the mailbox (it
+        // will be cleaned up by a later run once read) unless the caller
+        // explicitly passed skipUnread:false semantics.
+        const provablyArchived = !!out.skipped || it.read !== false || opts.forceDeleteUnread;
+        if (opts.deleteAfter && provablyArchived) {
           await browser.messages.delete([Number(it.messageId)], { deletePermanently: true });
           summary.deleted++;
         }
@@ -254,6 +304,8 @@ async function runJob(items, opts) {
         summary.failed++;
         console.error('[Extension] archive job item failed:', it.messageId, error);
       }
+      const processed = summary.archived + summary.skipped + summary.failed;
+      if (processed % 500 === 0) console.log(`[tba] job progress ${processed}/${items.length} (arch ${summary.archived} skip ${summary.skipped} del ${summary.deleted} fail ${summary.failed})`);
       setBadge(`${summary.archived + summary.skipped}/${items.length}`);
       // keep the event page alive during long runs (shortcut: activity-based
       // life extension; move to persistent:true or chunked alarms if TB kills
@@ -294,7 +346,7 @@ async function itemsFromFolders(folders, accountId, olderThanMs) {
         const t = m.date ? Date.parse(m.date) : NaN;
         if (Number.isNaN(t) || t >= olderThanMs) continue;
       }
-      items.push({ messageId: String(m.id), account: accountId || f.id.split('//')[0], folder: f.id });
+      items.push({ messageId: String(m.id), account: accountId || f.id.split('//')[0], folder: f.id, read: !!m.read });
     }
   }
   return items;
