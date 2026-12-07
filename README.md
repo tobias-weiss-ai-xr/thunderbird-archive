@@ -10,7 +10,7 @@ The toolset is exposed to any MCP client (Claude Desktop, VS Code, ...) as an
 MCP server with six tools (`list_accounts`, `list_folders`, `list_messages`,
 `fetch_message`, `archive_email`, `verify_archive`).
 
-> **Bridge architecture modeled after [thunderbird-mcp](https://github.com/thunderbird-mcp) (MIT).**
+> **Bridge architecture modeled after [thunderbird-mcp](https://github.com/tobias-weiss-ai-xr/thunderbird-mcp) (MIT).**
 
 ## Why / threat model
 
@@ -285,4 +285,4 @@ blobs in the synced folder are useless without the key. **The age identity
 
 ## License & attribution
 
-**Bridge architecture modeled after [thunderbird-mcp](https://github.com/thunderbird-mcp) (MIT).**
+**Bridge architecture modeled after [thunderbird-mcp](https://github.com/tobias-weiss-ai-xr/thunderbird-mcp) (MIT).**
