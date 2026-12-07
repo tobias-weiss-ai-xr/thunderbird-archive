@@ -99,7 +99,7 @@ $('saveFolderRule').addEventListener('click', async () => {
   if (val === '') delete s.folderRules[id];
   else s.folderRules[id] = { olderThanDays: Number(val) };
   await browser.storage.local.set({ folderRules: s.folderRules });
-  $('status').textContent = 'Regel gespeichert';
+  $('status').textContent = 'Regel gespeichert · Auto-Alarm alle 30 Min';
   await renderRules();
 });
 

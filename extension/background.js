@@ -531,20 +531,38 @@ browser.runtime.onMessage.addListener(async (req) => {
 async function syncAutoAlarm() {
   const s = await getSettings();
   await browser.alarms.clear('tba-auto');
+  const existing = await browser.alarms.getAll();
+  for (const a of existing) {
+    if (a.name.startsWith('tba-auto-folder:')) await browser.alarms.clear(a.name);
+  }
   if (s.autoInbox) await browser.alarms.create('tba-auto', { periodInMinutes: 30 });
+  for (const folderId of Object.keys(s.folderRules || {})) {
+    if (folderId.endsWith('://INBOX')) continue;
+    await browser.alarms.create(`tba-auto-folder:${folderId}`, { periodInMinutes: 30 });
+  }
 }
 browser.storage.onChanged.addListener(() => syncAutoAlarm());
 syncAutoAlarm();
 
 browser.alarms.onAlarm.addListener(async (a) => {
-  if (a.name !== 'tba-auto' || jobRunning) return;
+  if (jobRunning) return;
   const s = await getSettings();
-  const cutoff = s.olderThanDays > 0 ? Date.now() - s.olderThanDays * 86400000 : undefined;
-  const accounts = await browser.accounts.list();
-  for (const acct of accounts) {
-    const roots = await browser.folders.getSubFolders(acct.id, false);
-    const inboxes = roots.filter((f) => (f.specialUse || []).includes('inbox'));
-    const items = await itemsFromFolders(inboxes, acct.id, cutoff, s.folderRules);
+  if (a.name === 'tba-auto') {
+    const cutoff = s.olderThanDays > 0 ? Date.now() - s.olderThanDays * 86400000 : undefined;
+    const accounts = await browser.accounts.list();
+    for (const acct of accounts) {
+      const roots = await browser.folders.getSubFolders(acct.id, false);
+      const inboxes = roots.filter((f) => (f.specialUse || []).includes('inbox'));
+      const items = await itemsFromFolders(inboxes, acct.id, cutoff, s.folderRules);
+      if (items.length) await runJob(items, { tagAfter: s.tagAfter, deleteAfter: s.deleteAfter });
+    }
+    return;
+  }
+  if (a.name.startsWith('tba-auto-folder:')) {
+    const folderId = a.name.slice('tba-auto-folder:'.length);
+    if (!s.folderRules || !s.folderRules[folderId]) return;
+    const accountId = folderId.split('//')[0];
+    const items = await itemsFromFolders([{ id: folderId }], accountId, undefined, s.folderRules);
     if (items.length) await runJob(items, { tagAfter: s.tagAfter, deleteAfter: s.deleteAfter });
   }
 });
