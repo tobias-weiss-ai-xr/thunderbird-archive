@@ -21,6 +21,7 @@
 import { serve } from 'bun';
 import { loadConfig } from '../config.ts';
 import { archiveRawMessage } from '../archive.ts';
+import { restoreRaw } from '../restore.ts';
 import type { BridgeRequest, BridgeResponse, MessageId } from '../types/bridge.ts';
 
 export const MCP_SERVER_PORT = 8642;
@@ -223,6 +224,17 @@ export class Bridge {
               meta: body.meta ?? {}
             });
             return respond(outcome);
+          } catch (err) {
+            return respond({ success: false, error: String(err) }, 400);
+          }
+        }
+
+        // Restore: decrypt a blob (integrity-checked) and re-import it into a
+        // Thunderbird folder via the extension.
+        if (url.pathname === '/api/restore' && req.method === 'POST') {
+          try {
+            const body: any = await req.json();
+            return respond(await restoreRaw(loadConfig(), String(body?.sha ?? ''), String(body?.folderId ?? '')));
           } catch (err) {
             return respond({ success: false, error: String(err) }, 400);
           }

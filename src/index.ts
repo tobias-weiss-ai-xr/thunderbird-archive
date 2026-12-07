@@ -17,6 +17,7 @@ import { FastMCP, jsonSchemaAdapter } from 'fastmcp';
 import type { Content } from 'fastmcp';
 import { startHTTPServer } from './bridge/http.ts';
 import { NOT_CONNECTED_ERROR, communicateWithThunderbird } from './bridge/http.ts';
+import { restoreRaw } from './restore.ts';
 import { loadConfig } from './config.ts';
 import type { AppConfig } from './config.ts';
 import { archiveRawMessage, verifyArchive } from './archive.ts';
@@ -222,6 +223,22 @@ const toolDefinitions: ToolDefinition[] = [
         ageIdentityFile: config.keyFile
       });
       return outcome;
+    }
+  }
+,
+  {
+    name: "restore_email",
+    description:
+      'Decrypt an archived blob (verifying its content hash) and re-import the ' +
+      'message into a Thunderbird folder. Restores do not touch state.jsonl.',
+    parameters: {
+      sha: { type: 'string', required: true, description: '64-char hex blob hash (state.jsonl sha256 field)' },
+      folderId: { type: 'string', required: true, description: 'destination Thunderbird folder id, e.g. account1//INBOX' }
+    },
+    handler: async (params?: any) => {
+      const { sha, folderId } = params ?? {};
+      if (!sha || !folderId) return { success: false, error: 'sha and folderId are required' };
+      return await restoreRaw(getConfig(), String(sha), String(folderId));
     }
   }
 ];

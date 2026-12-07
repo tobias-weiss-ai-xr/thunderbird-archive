@@ -69,7 +69,8 @@ function getHandlerForAction(action) {
     'listAccounts': handleListAccounts,
     'listFolders': handleListFolders,
     'listMessages': handleListMessages,
-    'fetchRaw': handleFetchRaw
+    'fetchRaw': handleFetchRaw,
+    'importRaw': handleImportRaw
   };
   return handlers[action];
 }
@@ -162,6 +163,18 @@ async function handleListMessages(request) {
   }
 }
 
+// Restore path: import a raw message (from the archive) into a folder.
+async function handleImportRaw(request) {
+  try {
+    const file = new File([request.raw], 'restore.eml', { type: 'message/rfc822' });
+    const header = await browser.messages.import(file, request.folderId);
+    return { success: true, messageId: header && header.id };
+  } catch (error) {
+    console.error('[Extension] Failed to import message:', error);
+    throw error;
+  }
+}
+
 async function handleFetchRaw(request) {
   try {
     const raw = await browser.messages.getRaw(Number(request.messageId));
@@ -182,7 +195,7 @@ const ARCHIVE_ENDPOINT = `${MCP_SERVER_URL}/api/archive`;
 const TAG_KEY = 'archived';
 
 async function getSettings() {
-  return browser.storage.local.get({ tagAfter: false, autoInbox: false, deleteAfter: true, lastRun: null });
+  return browser.storage.local.get({ tagAfter: false, autoInbox: false, deleteAfter: true, olderThanDays: 5475, lastRun: null });
 }
 
 function setBadge(text) {
@@ -334,11 +347,13 @@ syncAutoAlarm();
 
 browser.alarms.onAlarm.addListener(async (a) => {
   if (a.name !== 'tba-auto' || jobRunning) return;
+  const s = await getSettings();
+  const cutoff = s.olderThanDays > 0 ? Date.now() - s.olderThanDays * 86400000 : undefined;
   const accounts = await browser.accounts.list();
   for (const acct of accounts) {
     const roots = await browser.folders.getSubFolders(acct.id, false);
     const inboxes = roots.filter((f) => (f.specialUse || []).includes('inbox'));
-    const items = (await itemsFromFolders(inboxes, acct.id)).map((i) => ({ ...i }));
-    if (items.length) await runJob(items, { tagAfter: false });
+    const items = await itemsFromFolders(inboxes, acct.id, cutoff);
+    if (items.length) await runJob(items, { tagAfter: s.tagAfter, deleteAfter: s.deleteAfter });
   }
 });

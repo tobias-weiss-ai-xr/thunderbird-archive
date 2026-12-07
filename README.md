@@ -154,6 +154,9 @@ thunderbird-archive). Its popup is the control center:
 - **Posteingang automatisch alle 30 Min** — background alarm that archives
   inboxes of all accounts; dedup makes repeats nearly free, so this is a
   continuous encrypted mail backup with zero clicking.
+- **Alle popup options persist** (age filter, tag, delete, auto-sweep) — the
+  age filter defaults to **15 Jahre** (longest, safest) and applies everywhere,
+  including the auto-sweep; options also accept 5/10/15 years.
 - Context menu on selected messages: **"Verschlüsselt archivieren"**.
 
 Progress shows as badge (`n/total`, then ✓/!), last-run summary in the popup
@@ -248,10 +251,15 @@ verify_archive {}
   trash) *after the server confirms the blob exists* — a `{skipped:true}` dedup
   hit counts as confirmed, so old already-archived mail is cleaned up on the
   next sweep. Deletion is per-message and only on success; failed items stay in
-  the mailbox and are counted as `failed`. The 30-minute auto-sweep never
-  deletes (otherwise unread mail would vanish before you read it). Disable via
-  the "Nach dem Archivieren in Thunderbird löschen" checkbox for copy-only
-  behaviour.
+  the mailbox and are counted as `failed`. The 30-minute auto-sweep applies the
+  same stored rules — with the 15-year default age filter it only ever touches
+  ancient mail, so the stored delete setting is safe there too. Disable
+  deletion via the "Nach dem Archivieren in Thunderbird löschen" checkbox for
+  copy-only behaviour.
+- **Restore.** `POST /api/restore` / MCP tool `restore_email` / 
+  `bun run src/cli.ts restore <sha> <folderId>` decrypts a blob, verifies its
+  hash, and re-imports it into any Thunderbird folder via `messages.import`.
+  Restores do not append to state.jsonl (the message is already archived).
 - **Privacy.** Only the sender's own archive is written; the sync folder and
   state file contain **no** subject, sender, or body — just opaque `.age`
   blobs and a hash/ID index.

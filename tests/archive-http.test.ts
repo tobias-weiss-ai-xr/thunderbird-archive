@@ -82,6 +82,49 @@ describe('POST /api/archive', () => {
     expect(out.success).toBe(false);
   });
 
+  it('restores an archived blob into a folder via the fake extension', async () => {
+    const raw = 'From: r@z\r\nMessage-ID: <restore-test@tba>\r\n\r\nround trip\r\n';
+    const first: any = await (await post({ raw, meta: { messageId: '9' } })).json();
+    expect(first.success).toBe(true);
+
+    // fire the restore (it blocks until the extension answers), then play the
+    // extension: poll until the importRaw job arrives and confirm it.
+    const restoring = fetch(`${base}/api/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sha: first.hash, folderId: 'account1://INBOX' })
+    }).then((r) => r.json());
+
+    let importedRaw = '';
+    for (let i = 0; i < 100 && !importedRaw; i++) {
+      const msgs: any[] = ((await (await fetch(`${base}/api/messages`)).json()) as any).messages;
+      for (const m of msgs) {
+        if (m.message.action === 'importRaw') {
+          importedRaw = m.message.raw;
+          await fetch(`${base}/api/messages/${m.id}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ success: true, messageId: 42 })
+          });
+        }
+      }
+      if (!importedRaw) await new Promise((r) => setTimeout(r, 20));
+    }
+
+    const out: any = await restoring;
+    expect(out).toEqual({ success: true, imported: true, folderId: 'account1://INBOX', messageId: 42 });
+    expect(importedRaw).toBe(raw); // exact bytes decrypted and shipped back
+  });
+
+  it('rejects a restore of a non-existent sha', async () => {
+    const out: any = await (await fetch(`${base}/api/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sha: 'f'.repeat(64), folderId: 'x' })
+    })).json();
+    expect(out.success).toBe(false);
+  });
+
   it('has CORS headers like every other endpoint', async () => {
     const res = await post({ raw: 'x' });
     expect(res.headers.get('access-control-allow-origin')).toBe('*');

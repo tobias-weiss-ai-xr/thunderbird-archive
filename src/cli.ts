@@ -10,6 +10,7 @@
 // Usage:
 //   bun run src/cli.ts search <text>        subject/from/to/date match list
 //   bun run src/cli.ts show <sha[:prefix]>  print the full raw message
+//   bun run src/cli.ts restore <sha> <folderId>  re-import into TB (needs running server)
 //   bun run src/cli.ts reindex              force a fresh index build
 
 import { spawn } from 'node:child_process';
@@ -154,6 +155,27 @@ async function main() {
     }
     console.log(`\n${hits.length} Treffer (${Object.keys(index).length} blobs indexiert)`);
     return;
+  }
+  if (cmd === 'restore') {
+    const prefix = args[0];
+    const folderId = args[1];
+    if (!prefix || !folderId) {
+      console.error('usage: cli.ts restore <sha[:prefix]> <folderId>');
+      process.exit(1);
+    }
+    const sha = Object.keys(index).find((s) => s.startsWith(prefix));
+    if (!sha) {
+      console.error(`no blob with hash prefix: ${prefix}`);
+      process.exit(1);
+    }
+    const res = await fetch(join('http://127.0.0.1', String(config.bridgePort), 'api/restore'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sha, folderId })
+    });
+    const out: any = await res.json();
+    console.log(out.success ? `wiederhergestellt: ${sha.slice(0, 12)}… → ${folderId}` : `FEHLER: ${out.error}`);
+    process.exit(out.success ? 0 : 1);
   }
   if (cmd === 'show') {
     const prefix = args[0];
