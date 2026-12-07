@@ -120,6 +120,20 @@ have an equivalent settings screen.) Or, more explicitly: `bun run src/index.ts`
 See [docs/INSTALLATION.md](docs/INSTALLATION.md) for Thunderbird version
 requirements, profile install paths, permissions, and troubleshooting.
 
+## Searching the archive
+
+`state.jsonl` holds no headers (privacy rule), so the CLI decrypts the blobs
+once and caches the headers in a **local-only index**
+(`~/.cache/thunderbird-archive/index.json` — never inside the synced dir):
+
+```sh
+bun run src/cli.ts reindex                    # one-off pass over all blobs
+bun run src/cli.ts search rechnung            # date/from/subject/to matches
+bun run src/cli.ts show 9089ff12cbaa          # full raw message by hash prefix
+```
+
+Re-runs only decrypt new blobs. ~5,000 blobs index in ~10 s on a laptop.
+
 ## Thunderbird UI (toolbar + context menu)
 
 The extension adds a **toolbar button** (puzzle icon or customized toolbar →

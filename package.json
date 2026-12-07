@@ -6,7 +6,8 @@
   "private": true,
   "scripts": {
     "test": "ENABLE_HTTP_SERVER=false bun test",
-    "start": "ENABLE_HTTP_SERVER=true bun run src/index.ts"
+    "start": "ENABLE_HTTP_SERVER=true bun run src/index.ts",
+    "search": "bun run src/cli.ts search"
   },
   "dependencies": {
     "fastmcp": "^4.30.10"
