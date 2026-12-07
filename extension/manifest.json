@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "thunderbird-archive",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Archives raw Thunderbird messages over an HTTP polling bridge to age-encrypted, content-addressed blobs",
   "applications": {
     "gecko": {
@@ -22,6 +22,7 @@
     "accountsRead",
     "messagesRead",
     "messagesUpdate",
+    "messagesDelete",
     "messagesTags",
     "storage",
     "menus",

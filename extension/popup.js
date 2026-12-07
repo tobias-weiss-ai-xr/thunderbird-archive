@@ -51,13 +51,14 @@ async function populateFolders() {
 }
 
 async function restoreSettings() {
-  const s = await browser.storage.local.get({ tagAfter: false, autoInbox: false, lastRun: null });
+  const s = await browser.storage.local.get({ tagAfter: false, autoInbox: false, deleteAfter: true, lastRun: null });
   $('tagAfter').checked = s.tagAfter;
+  $('deleteAfter').checked = s.deleteAfter;
   $('autoInbox').checked = s.autoInbox;
   if (s.lastRun) {
     const d = new Date(s.lastRun.at).toLocaleString();
     $('lastRun').textContent =
-      `Letzter Lauf ${d}: ${s.lastRun.archived} archiviert, ${s.lastRun.skipped} übersprungen, ${s.lastRun.failed} Fehler`;
+      `Letzter Lauf ${d}: ${s.lastRun.archived} archiviert, ${s.lastRun.skipped} übersprungen, ${s.lastRun.deleted ?? 0} gelöscht, ${s.lastRun.failed} Fehler`;
   }
 }
 
@@ -68,6 +69,7 @@ async function saveSetting(key, value) {
 $('account').addEventListener('change', populateFolders);
 $('tagAfter').addEventListener('change', (e) => saveSetting('tagAfter', e.target.checked));
 $('autoInbox').addEventListener('change', (e) => saveSetting('autoInbox', e.target.checked));
+$('deleteAfter').addEventListener('change', (e) => saveSetting('deleteAfter', e.target.checked));
 
 function olderThanMs() {
   const days = Number($('olderThan').value);
@@ -82,6 +84,7 @@ $('archiveFolder').addEventListener('click', async () => {
     folderId: $('folder').value,
     recurse: $('recurse').checked,
     tagAfter: $('tagAfter').checked,
+    deleteAfter: $('deleteAfter').checked,
     olderThanMs: olderThanMs()
   });
   setTimeout(() => window.close(), 400);
@@ -89,7 +92,7 @@ $('archiveFolder').addEventListener('click', async () => {
 
 $('archiveAll').addEventListener('click', async () => {
   $('status').textContent = 'Vollarchivierung gestartet…';
-  await browser.runtime.sendMessage({ cmd: 'archiveAll', tagAfter: $('tagAfter').checked, olderThanMs: olderThanMs() });
+  await browser.runtime.sendMessage({ cmd: 'archiveAll', tagAfter: $('tagAfter').checked, deleteAfter: $('deleteAfter').checked, olderThanMs: olderThanMs() });
   setTimeout(() => window.close(), 400);
 });
 

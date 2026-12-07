@@ -240,14 +240,31 @@ verify_archive {}
   same message twice is a no-op → `{ skipped: true }`. When a `key_file`
   (identity) is configured, dedup decrypts the existing blob and confirms its
   plaintext hash before skipping; without one it trusts the filename.
-- **No `\Seen` flag.** Archiving never touches message flags — it does not mark
-  anything as read. `fetch_message` uses Thunderbird `messages.getRaw`, the
-  equivalent of IMAP `BODY.PEEK`: Thunderbird stays completely untouched.
+- **Fetch is untouched.** `fetch_message` uses `messages.getRaw` (the IMAP
+  `BODY.PEEK` equivalent) and never sets flags — archiving does not mark mail
+  read, and the MCP tools never modify the mailbox.
+- **Deletion after archive (UI default since v0.3.0).** The popup/context-menu
+  jobs delete the message from Thunderbird (`deletePermanently`, bypassing the
+  trash) *after the server confirms the blob exists* — a `{skipped:true}` dedup
+  hit counts as confirmed, so old already-archived mail is cleaned up on the
+  next sweep. Deletion is per-message and only on success; failed items stay in
+  the mailbox and are counted as `failed`. The 30-minute auto-sweep never
+  deletes (otherwise unread mail would vanish before you read it). Disable via
+  the "Nach dem Archivieren in Thunderbird löschen" checkbox for copy-only
+  behaviour.
 - **Privacy.** Only the sender's own archive is written; the sync folder and
   state file contain **no** subject, sender, or body — just opaque `.age`
   blobs and a hash/ID index.
 
-## Backups
+## Backups (now the primary copy)
+
+**With deletion enabled the archive is the only place archived mail lives.**
+The age identity is therefore critical — losing it means losing the mail, not
+just the search index. It is stored at `~/.config/thunderbird-archive/key.txt`
+and (as of this setup) in the ansible-vault file
+`inventory/group_vars/all/vault_thunderbird_archive.yml`; keep offline copies.
+Run `verify_archive` after enabling deletion for the first time to prove every
+blob decrypts before trusting the pipeline.
 
 Every message is encrypted with your age public key before it is stored; the
 blobs in the synced folder are useless without the key. **The age identity

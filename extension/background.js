@@ -182,7 +182,7 @@ const ARCHIVE_ENDPOINT = `${MCP_SERVER_URL}/api/archive`;
 const TAG_KEY = 'archived';
 
 async function getSettings() {
-  return browser.storage.local.get({ tagAfter: false, autoInbox: false, lastRun: null });
+  return browser.storage.local.get({ tagAfter: false, autoInbox: false, deleteAfter: true, lastRun: null });
 }
 
 function setBadge(text) {
@@ -210,7 +210,7 @@ let jobRunning = false;
 async function runJob(items, opts) {
   if (jobRunning) return { started: 0, busy: true };
   jobRunning = true;
-  const summary = { at: Date.now(), archived: 0, skipped: 0, failed: 0 };
+  const summary = { at: Date.now(), archived: 0, skipped: 0, failed: 0, deleted: 0 };
   try {
     if (opts.tagAfter) await ensureTagDefined();
     for (const it of items) {
@@ -230,6 +230,12 @@ async function runJob(items, opts) {
         else {
           summary.archived++;
           if (opts.tagAfter) await tagMessage(it.messageId);
+        }
+        // skipped => the blob already exists with the right content: the
+        // message is provably in the archive, so leaving is always allowed.
+        if (opts.deleteAfter) {
+          await browser.messages.delete([Number(it.messageId)], { deletePermanently: true });
+          summary.deleted++;
         }
       } catch (error) {
         summary.failed++;
@@ -292,7 +298,7 @@ browser.menus.onClicked.addListener(async (info) => {
   const msgs = (info.selectedMessages && info.selectedMessages.messages) || [];
   if (!msgs.length) return;
   const s = await getSettings();
-  runJob(msgs.map((m) => ({ messageId: String(m.id) })), { tagAfter: s.tagAfter });
+  runJob(msgs.map((m) => ({ messageId: String(m.id) })), { tagAfter: s.tagAfter, deleteAfter: s.deleteAfter });
 });
 
 // --- Popup commands -------------------------------------------------------
@@ -300,7 +306,7 @@ browser.runtime.onMessage.addListener(async (req) => {
   if (req.cmd === 'archiveFolder') {
     const folders = await folderSubtree(req.folderId, !!req.recurse);
     const items = await itemsFromFolders(folders, undefined, req.olderThanMs);
-    return runJob(items, { tagAfter: !!req.tagAfter });
+    return runJob(items, { tagAfter: !!req.tagAfter, deleteAfter: !!req.deleteAfter });
   }
   if (req.cmd === 'archiveAll') {
     const accounts = await browser.accounts.list();
@@ -312,7 +318,7 @@ browser.runtime.onMessage.addListener(async (req) => {
       roots.forEach(walk);
       items.push(...(await itemsFromFolders(all, acct.id, req.olderThanMs)));
     }
-    return runJob(items, { tagAfter: !!req.tagAfter });
+    return runJob(items, { tagAfter: !!req.tagAfter, deleteAfter: !!req.deleteAfter });
   }
 });
 
