@@ -37,3 +37,5 @@ footer { color: #666; font-size: 11px; margin-top: 8px; }
   select, button { background: #3a3a40; color: #eee; border-color: #555; }
   footer { color: #aaa; }
 }
+
+.hint { color:#888; font-size:11px; margin:2px 0 0; }

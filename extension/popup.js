@@ -51,9 +51,10 @@ async function populateFolders() {
 }
 
 async function restoreSettings() {
-  const s = await browser.storage.local.get({ tagAfter: false, autoInbox: false, deleteAfter: true, lastRun: null });
+  const s = await browser.storage.local.get({ tagAfter: false, autoInbox: false, deleteAfter: true, olderThanDays: 5475, lastRun: null });
   $('tagAfter').checked = s.tagAfter;
   $('deleteAfter').checked = s.deleteAfter;
+  $('olderThan').value = String(s.olderThanDays);
   $('autoInbox').checked = s.autoInbox;
   if (s.lastRun) {
     const d = new Date(s.lastRun.at).toLocaleString();
@@ -70,6 +71,7 @@ $('account').addEventListener('change', populateFolders);
 $('tagAfter').addEventListener('change', (e) => saveSetting('tagAfter', e.target.checked));
 $('autoInbox').addEventListener('change', (e) => saveSetting('autoInbox', e.target.checked));
 $('deleteAfter').addEventListener('change', (e) => saveSetting('deleteAfter', e.target.checked));
+$('olderThan').addEventListener('change', (e) => saveSetting('olderThanDays', Number(e.target.value)));
 
 function olderThanMs() {
   const days = Number($('olderThan').value);
