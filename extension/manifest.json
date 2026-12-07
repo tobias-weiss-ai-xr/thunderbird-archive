@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "thunderbird-archive",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Archives raw Thunderbird messages over an HTTP polling bridge to age-encrypted, content-addressed blobs",
   "applications": {
     "gecko": {
@@ -11,7 +11,12 @@
   },
   "browser_action": {
     "default_title": "thunderbird-archive",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "24": "icons/icon-24.png",
+      "32": "icons/icon-32.png"
+    }
   },
   "background": {
     "scripts": [
@@ -28,5 +33,13 @@
     "menus",
     "alarms",
     "http://127.0.0.1:8642/*"
-  ]
+  ],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "64": "icons/icon-64.png",
+    "128": "icons/icon-128.png",
+    "512": "icons/icon-512.png"
+  }
 }
