@@ -55,8 +55,11 @@ check the contents with `bash scripts/build-xpi.sh -c`.
 
 The extension requests (see `extension/manifest.json`):
 
-- `accountsRead`, `messagesRead`, `storage`, `messagesMove` (WebExtension API
-  permissions) — needed to list accounts/folders/messages and fetch raw mail.
+- `accountsRead`, `messagesRead`, `messagesUpdate`, `messagesTags` (WebExtension
+  API permissions) — list accounts/folders/messages, fetch raw mail, and
+  optionally tag archived messages with the `archived` keyword.
+- `storage`, `menus`, `alarms` — popup settings, the context-menu entry, and the
+  optional auto-sweep timer.
 - `http://127.0.0.1:8642/*` (**host permission**) — allows polling the local
   bridge. The extension deliberately uses `127.0.0.1` (not `localhost`): on
   IPv6-disabled hosts `localhost` can resolve in ways the loopback listener

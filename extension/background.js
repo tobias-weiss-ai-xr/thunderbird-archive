@@ -171,3 +171,162 @@ async function handleFetchRaw(request) {
     throw error;
   }
 }
+
+// ============== TOOLBAR: CONTEXT MENU, JOBS, AUTO-SWEEP ==============
+//
+// The server also exposes POST /api/archive (raw sink), so the extension does
+// the whole UI-initiated flow itself: getRaw locally, POST, count. The polling
+// RPC above stays the path for externally driven (MCP) tool calls.
+
+const ARCHIVE_ENDPOINT = `${MCP_SERVER_URL}/api/archive`;
+const TAG_KEY = 'archived';
+
+async function getSettings() {
+  return browser.storage.local.get({ tagAfter: false, autoInbox: false, lastRun: null });
+}
+
+function setBadge(text) {
+  return browser.browserAction.setBadgeText({ text });
+}
+
+async function ensureTagDefined() {
+  const tags = await browser.messages.listTags();
+  if (!tags.find((t) => t.key === TAG_KEY)) {
+    await browser.messages.createTag(TAG_KEY, { name: 'Archiviert', color: '#00875a' });
+  }
+}
+
+async function tagMessage(messageId) {
+  const msg = await browser.messages.get(Number(messageId));
+  const tags = msg.tags || [];
+  if (!tags.includes(TAG_KEY)) {
+    await browser.messages.update(Number(messageId), { tags: [...tags, TAG_KEY] });
+  }
+}
+
+let jobRunning = false;
+
+/** Archive a list of {messageId, account?, folder?}; updates badge + lastRun. */
+async function runJob(items, opts) {
+  if (jobRunning) return { started: 0, busy: true };
+  jobRunning = true;
+  const summary = { at: Date.now(), archived: 0, skipped: 0, failed: 0 };
+  try {
+    if (opts.tagAfter) await ensureTagDefined();
+    for (const it of items) {
+      try {
+        const raw = await browser.messages.getRaw(Number(it.messageId));
+        const res = await fetch(ARCHIVE_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ raw, meta: {
+            account: it.account || '', folder: it.folder || '',
+            messageId: String(it.messageId), date: ''
+          } })
+        });
+        const out = await res.json();
+        if (!out.success) throw new Error(out.error || 'archive failed');
+        if (out.skipped) summary.skipped++;
+        else {
+          summary.archived++;
+          if (opts.tagAfter) await tagMessage(it.messageId);
+        }
+      } catch (error) {
+        summary.failed++;
+        console.error('[Extension] archive job item failed:', it.messageId, error);
+      }
+      setBadge(`${summary.archived + summary.skipped}/${items.length}`);
+      // keep the event page alive during long runs (shortcut: activity-based
+      // life extension; move to persistent:true or chunked alarms if TB kills
+      // mid-sweep on very large folders)
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    setBadge(summary.failed ? '!' : '✓');
+    setTimeout(() => setBadge(''), 8000);
+  } finally {
+    jobRunning = false;
+    await browser.storage.local.set({ lastRun: summary });
+  }
+  return summary;
+}
+
+/** Flatten the folder subtree (or single folder) rooted at rootId. */
+async function folderSubtree(rootId, recurse) {
+  const accountId = rootId.split('//')[0];
+  const tree = await browser.folders.getSubFolders(accountId, recurse);
+  let found;
+  const walk = (f) => { if (f.id === rootId) found = f; (f.subFolders || []).forEach(walk); };
+  tree.forEach(walk);
+  if (!found) throw new Error('folder not found: ' + rootId);
+  const out = [];
+  const collect = (f) => { out.push(f); (f.subFolders || []).forEach(collect); };
+  collect(found);
+  return out;
+}
+
+async function itemsFromFolders(folders, accountId) {
+  const items = [];
+  for (const f of folders) {
+    const msgs = await listMessages(f.id, 100000);
+    for (const m of msgs) {
+      items.push({ messageId: String(m.id), account: accountId || f.id.split('//')[0], folder: f.id });
+    }
+  }
+  return items;
+}
+
+// --- Context menu: archive the selected messages -------------------------
+browser.menus.create({
+  id: 'tba-archive-selection',
+  title: 'Verschlüsselt archivieren',
+  contexts: ['message_list']
+});
+
+browser.menus.onClicked.addListener(async (info) => {
+  const msgs = (info.selectedMessages && info.selectedMessages.messages) || [];
+  if (!msgs.length) return;
+  const s = await getSettings();
+  runJob(msgs.map((m) => ({ messageId: String(m.id) })), { tagAfter: s.tagAfter });
+});
+
+// --- Popup commands -------------------------------------------------------
+browser.runtime.onMessage.addListener(async (req) => {
+  if (req.cmd === 'archiveFolder') {
+    const folders = await folderSubtree(req.folderId, !!req.recurse);
+    const items = await itemsFromFolders(folders);
+    return runJob(items, { tagAfter: !!req.tagAfter });
+  }
+  if (req.cmd === 'archiveAll') {
+    const accounts = await browser.accounts.list();
+    const items = [];
+    for (const acct of accounts) {
+      const roots = await browser.folders.getSubFolders(acct.id, true);
+      const all = [];
+      const walk = (f) => { all.push(f); (f.subFolders || []).forEach(walk); };
+      roots.forEach(walk);
+      items.push(...(await itemsFromFolders(all, acct.id)));
+    }
+    return runJob(items, { tagAfter: !!req.tagAfter });
+  }
+});
+
+// --- Auto-sweep: every 30 min archive every account's INBOX --------------
+// Dedup makes this cheap on repeats; only new mail produces work.
+async function syncAutoAlarm() {
+  const s = await getSettings();
+  await browser.alarms.clear('tba-auto');
+  if (s.autoInbox) await browser.alarms.create('tba-auto', { periodInMinutes: 30 });
+}
+browser.storage.onChanged.addListener(() => syncAutoAlarm());
+syncAutoAlarm();
+
+browser.alarms.onAlarm.addListener(async (a) => {
+  if (a.name !== 'tba-auto' || jobRunning) return;
+  const accounts = await browser.accounts.list();
+  for (const acct of accounts) {
+    const roots = await browser.folders.getSubFolders(acct.id, false);
+    const inboxes = roots.filter((f) => (f.specialUse || []).includes('inbox'));
+    const items = (await itemsFromFolders(inboxes, acct.id)).map((i) => ({ ...i }));
+    if (items.length) await runJob(items, { tagAfter: false });
+  }
+});

@@ -1,0 +1,39 @@
+body {
+  width: 320px;
+  font: 13px system-ui, sans-serif;
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--fg, #1a1a1a);
+  background: var(--bg, #fbfbfb);
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+.dot { width: 10px; height: 10px; border-radius: 50%; background: #999; flex: none; }
+.dot.ok   { background: #00875a; }
+.dot.warn { background: #e6a700; }
+.dot.err  { background: #d70022; }
+section { margin-bottom: 10px; }
+label { display: block; margin-bottom: 4px; }
+label.row { display: flex; align-items: center; gap: 6px; font-weight: normal; }
+select {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 6px;
+}
+.row { display: flex; gap: 8px; }
+button {
+  flex: 1;
+  padding: 6px 4px;
+  cursor: pointer;
+}
+footer { color: #666; font-size: 11px; margin-top: 8px; }
+@media (prefers-color-scheme: dark) {
+  body { --fg: #eee; --bg: #2a2a2e; color: var(--fg); background: var(--bg); }
+  select, button { background: #3a3a40; color: #eee; border-color: #555; }
+  footer { color: #aaa; }
+}

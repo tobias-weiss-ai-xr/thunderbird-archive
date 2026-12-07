@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <span id="dot" class="dot"></span>
+    <span id="status">…</span>
+  </header>
+
+  <section>
+    <label for="account">Konto</label>
+    <select id="account"></select>
+    <label for="folder">Ordner</label>
+    <select id="folder" size="6"></select>
+    <label class="row"><input type="checkbox" id="recurse"> Unterordner einbeziehen</label>
+  </section>
+
+  <section>
+    <label class="row"><input type="checkbox" id="tagAfter"> Tag „archiviert“ nach dem Archivieren setzen</label>
+    <label class="row"><input type="checkbox" id="autoInbox"> Posteingang automatisch alle 30 Min archivieren</label>
+  </section>
+
+  <section class="row">
+    <button id="archiveFolder">Ordner archivieren</button>
+    <button id="archiveAll">Alle archivieren</button>
+  </section>
+
+  <footer id="lastRun">Letzter Lauf: —</footer>
+  <script src="popup.js"></script>
+</body>
+</html>

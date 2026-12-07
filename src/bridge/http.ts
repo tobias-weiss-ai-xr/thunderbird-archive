@@ -19,6 +19,8 @@
 // explicitly, optionally with their own port.
 
 import { serve } from 'bun';
+import { loadConfig } from '../config.ts';
+import { archiveRawMessage } from '../archive.ts';
 import type { BridgeRequest, BridgeResponse, MessageId } from '../types/bridge.ts';
 
 export const MCP_SERVER_PORT = 8642;
@@ -200,6 +202,29 @@ export class Bridge {
             return respond({ success: true });
           } catch {
             return respond({ success: false, error: 'Invalid request' }, 400);
+          }
+        }
+
+        // Direct archive sink for extension-initiated archiving (toolbar /
+        // context menu / auto-sweep). The extension already holds the raw
+        // message, so it does not need the fetchRaw request/response dance.
+        if (url.pathname === '/api/archive' && req.method === 'POST') {
+          try {
+            const body: any = await req.json();
+            if (typeof body?.raw !== 'string') {
+              return respond({ success: false, error: 'raw must be a string' }, 400);
+            }
+            const config = loadConfig();
+            const outcome = await archiveRawMessage({
+              raw: body.raw,
+              archiveDir: config.archiveDir,
+              ageRecipient: config.ageRecipient,
+              ...(config.keyFile ? { ageIdentityFile: config.keyFile } : {}),
+              meta: body.meta ?? {}
+            });
+            return respond(outcome);
+          } catch (err) {
+            return respond({ success: false, error: String(err) }, 400);
           }
         }
 

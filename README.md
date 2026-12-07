@@ -120,6 +120,28 @@ have an equivalent settings screen.) Or, more explicitly: `bun run src/index.ts`
 See [docs/INSTALLATION.md](docs/INSTALLATION.md) for Thunderbird version
 requirements, profile install paths, permissions, and troubleshooting.
 
+## Thunderbird UI (toolbar + context menu)
+
+The extension adds a **toolbar button** (puzzle icon or customized toolbar →
+thunderbird-archive). Its popup is the control center:
+
+- **Status dot** — green = extension + server connected, yellow = server up but
+  extension silent, red = server not running.
+- **Konto/Ordner picker** + *Unterordner einbeziehen* → *Ordner archivieren*.
+- **Alle archivieren** — full sweep over every folder of every account
+  (incremental: existing blobs are skipped, so it doubles as an "sync now").
+- **Tag „archiviert“ setzen** — optional keyword tag on newly archived
+  messages (auto-created with a green color; the only TB-side modification the
+  UI ever makes, off by default).
+- **Posteingang automatisch alle 30 Min** — background alarm that archives
+  inboxes of all accounts; dedup makes repeats nearly free, so this is a
+  continuous encrypted mail backup with zero clicking.
+- Context menu on selected messages: **"Verschlüsselt archivieren"**.
+
+Progress shows as badge (`n/total`, then ✓/!), last-run summary in the popup
+footer. All UI paths POST to the server's `POST /api/archive` sink, so
+encryption/state/blob layout are identical to the MCP tools.
+
 ## Running a batch archive
 
 `driver-mcp.ts` drives the whole archive over the real MCP protocol: it spawns

@@ -1,13 +1,17 @@
 {
   "manifest_version": 2,
   "name": "thunderbird-archive",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Archives raw Thunderbird messages over an HTTP polling bridge to age-encrypted, content-addressed blobs",
   "applications": {
     "gecko": {
       "id": "thunderbird-archive@example.com",
-      "strict_min_version": "102.0"
+      "strict_min_version": "115.0"
     }
+  },
+  "browser_action": {
+    "default_title": "thunderbird-archive",
+    "default_popup": "popup.html"
   },
   "background": {
     "scripts": [
@@ -17,8 +21,11 @@
   "permissions": [
     "accountsRead",
     "messagesRead",
+    "messagesUpdate",
+    "messagesTags",
     "storage",
-    "messagesMove",
+    "menus",
+    "alarms",
     "http://127.0.0.1:8642/*"
   ]
 }
