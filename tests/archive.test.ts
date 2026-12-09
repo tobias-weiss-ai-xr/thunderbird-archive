@@ -18,14 +18,17 @@ import { archiveRawMessage, sha256Hex, verifyArchive, blobPathFor, walkBlobs } f
 import type { ArchiveRawMessageResult, VerifyArchiveResult } from '../src/archive.ts';
 
 /** Resolve the age-keygen binary: probe the usual install locations, then a
- *  bare `age-keygen` (spawn resolves it via PATH). The PATH scan alone is not
- *  enough: on Windows, WSL sessions spawned from PowerShell inherit the
- *  *Windows* PATH, so ~/.local/bin never appears in process.env.PATH. */
+ *  bare `age-keygen` (spawn resolves it via PATH). PATH scans and process.env
+ *  are NOT trustworthy here: WSL sessions spawned from Windows PowerShell
+ *  inherit the *Windows* PATH and a Windows-shaped HOME. Probe the absolute
+ *  locations directly instead. */
 function ageKeygenBin(): string {
   const { accessSync } = require('node:fs');
+  const { homedir } = require('node:os');
   const candidates = [
     '/usr/local/bin/age-keygen',
     '/usr/bin/age-keygen',
+    `${homedir()}/.local/bin/age-keygen`,
     `${process.env.HOME ?? ''}/.local/bin/age-keygen`,
   ];
   for (const c of candidates) {
