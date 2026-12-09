@@ -17,20 +17,24 @@ import { spawn } from 'node:child_process';
 import { archiveRawMessage, sha256Hex, verifyArchive, blobPathFor, walkBlobs } from '../src/archive.ts';
 import type { ArchiveRawMessageResult, VerifyArchiveResult } from '../src/archive.ts';
 
-/** Resolve the age-keygen binary: probe the usual install locations, then a
- *  bare `age-keygen` (spawn resolves it via PATH). PATH scans and process.env
- *  are NOT trustworthy here: WSL sessions spawned from Windows PowerShell
- *  inherit the *Windows* PATH and a Windows-shaped HOME. Probe the absolute
- *  locations directly instead. */
+/** Resolve the age-keygen binary. Neither process.env.PATH nor homedir() is
+ *  trustworthy here: WSL sessions spawned from Windows PowerShell inherit the
+ *  *Windows* PATH and a Windows-shaped HOME (os.homedir() then returns the
+ *  Windows profile path). Probe the absolute locations directly, honour an
+ *  explicit AGE_KEYGEN override, and fall back to a bare `age-keygen`. */
 function ageKeygenBin(): string {
   const { accessSync } = require('node:fs');
-  const { homedir } = require('node:os');
+  const { execSync } = require('node:child_process');
+  if (process.env.AGE_KEYGEN) return process.env.AGE_KEYGEN;
   const candidates = [
     '/usr/local/bin/age-keygen',
     '/usr/bin/age-keygen',
-    `${homedir()}/.local/bin/age-keygen`,
-    `${process.env.HOME ?? ''}/.local/bin/age-keygen`,
   ];
+  // WSL user homes (os.homedir() lies under PowerShell-spawned WSL).
+  try {
+    const homes = execSync('ls -d /home/* 2>/dev/null', { encoding: 'utf8' }).trim().split('\n');
+    for (const h of homes) candidates.push(`${h}/.local/bin/age-keygen`);
+  } catch { /* no /home listing — fine */ }
   for (const c of candidates) {
     if (c && (() => { try { accessSync(c); return true; } catch { return false; } })()) return c;
   }
