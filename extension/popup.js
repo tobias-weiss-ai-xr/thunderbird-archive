@@ -52,7 +52,7 @@ async function populateFolders() {
 }
 
 async function restoreSettings() {
-  const s = await browser.storage.local.get({ tagAfter: false, autoInbox: false, deleteAfter: true, olderThanDays: 5475, lastRun: null });
+  const s = await browser.storage.local.get({ tagAfter: false, autoInbox: false, deleteAfter: false, olderThanDays: 5475, lastRun: null });
   $('tagAfter').checked = s.tagAfter;
   $('deleteAfter').checked = s.deleteAfter;
   $('olderThan').value = String(s.olderThanDays);

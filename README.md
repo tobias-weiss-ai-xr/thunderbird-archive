@@ -269,16 +269,16 @@ verify_archive {}
 - **Fetch is untouched.** `fetch_message` uses `messages.getRaw` (the IMAP
   `BODY.PEEK` equivalent) and never sets flags — archiving does not mark mail
   read, and the MCP tools never modify the mailbox.
-- **Deletion after archive (UI default since v0.3.0).** The popup/context-menu
-  jobs delete the message from Thunderbird (`deletePermanently`, bypassing the
-  trash) *after the server confirms the blob exists* — a `{skipped:true}` dedup
-  hit counts as confirmed, so old already-archived mail is cleaned up on the
-  next sweep. Deletion is per-message and only on success; failed items stay in
-  the mailbox and are counted as `failed`. The 30-minute auto-sweep applies the
-  same stored rules — with the 15-year default age filter it only ever touches
-  ancient mail, so the stored delete setting is safe there too. Disable
-  deletion via the "Nach dem Archivieren in Thunderbird löschen" checkbox for
-  copy-only behaviour.
+- **Deletion after archive (opt-in since v0.7.0).** Archiving is copy-only by
+  default: the popup's "Nach dem Archivieren in Thunderbird löschen" checkbox
+  is **off** unless you tick it. When enabled, jobs delete the message from
+  Thunderbird (`deletePermanently`, bypassing the trash) *after the server
+  confirms the blob exists* — a `{skipped:true}` dedup hit counts as confirmed.
+  Deletion is per-message and only on success; failed items stay in the mailbox
+  and are counted as `failed`. Remote `archive_sweep` callers must pass an
+  explicit `deleteAfter: true` — the stored setting is never applied to them.
+  (History: deletion was the UI default in v0.3.0–v0.6.x; a 2026-12-09 sweep
+  emptied a work inbox before users noticed, so the default flipped to off.)
 - **Restore.** `POST /api/restore` / MCP tool `restore_email` / 
   `bun run src/cli.ts restore <sha> <folderId>` decrypts a blob, verifies its
   hash, and re-imports it into any Thunderbird folder via `messages.import`.

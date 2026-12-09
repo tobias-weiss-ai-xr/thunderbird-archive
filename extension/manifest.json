@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "thunderbird-archive",
-  "version": "0.6.6",
+  "version": "0.7.0",
   "options_ui": {
     "page": "options.html",
     "open_in_tab": false

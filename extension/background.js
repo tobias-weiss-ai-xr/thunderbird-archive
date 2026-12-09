@@ -355,7 +355,7 @@ const ARCHIVE_ENDPOINT = `${MCP_SERVER_URL}/api/archive`;
 const TAG_KEY = 'archived';
 
 async function getSettings() {
-  return browser.storage.local.get({ tagAfter: false, autoInbox: false, deleteAfter: true, olderThanDays: 5475, folderRules: {}, lastRun: null });
+  return browser.storage.local.get({ tagAfter: false, autoInbox: false, deleteAfter: false, olderThanDays: 5475, folderRules: {}, lastRun: null });
 }
 
 function setBadge(text) {
@@ -533,6 +533,27 @@ browser.runtime.onMessage.addListener(async (req) => {
 
 // --- Auto-sweep: every 30 min archive every account's INBOX --------------
 // Dedup makes this cheap on repeats; only new mail produces work.
+// One-time migration (v0.7.0): deletion-after-archive used to default to ON,
+// and a sweep emptied a work inbox before users noticed. Existing installs
+// have deleteAfter:true stored explicitly — flip stored true -> false once so
+// the new copy-only default actually applies. Users who opted in deliberately
+// can re-tick the checkbox (it persists as true again from then on).
+const MIGRATION_KEY = 'deleteAfterMigration_v070';
+async function migrateDeleteAfterDefault() {
+  try {
+    const done = await browser.storage.local.get(MIGRATION_KEY);
+    if (done[MIGRATION_KEY]) return;
+    const s = await browser.storage.local.get('deleteAfter');
+    if (s.deleteAfter === true) {
+      await browser.storage.local.set({ deleteAfter: false });
+      console.log('[tba] migration: deleteAfter default flipped to off (was stored true)');
+    }
+    await browser.storage.local.set({ [MIGRATION_KEY]: true });
+  } catch (e) {
+    console.warn('[tba] deleteAfter migration failed (non-fatal):', String(e));
+  }
+}
+
 async function syncAutoAlarm() {
   const s = await getSettings();
   await browser.alarms.clear('tba-auto');
@@ -548,6 +569,7 @@ async function syncAutoAlarm() {
 }
 browser.storage.onChanged.addListener(() => syncAutoAlarm());
 syncAutoAlarm();
+migrateDeleteAfterDefault();
 
 browser.alarms.onAlarm.addListener(async (a) => {
   if (jobRunning) return;
