@@ -17,6 +17,20 @@ import { spawn } from 'node:child_process';
 import { archiveRawMessage, sha256Hex, verifyArchive, blobPathFor, walkBlobs } from '../src/archive.ts';
 import type { ArchiveRawMessageResult, VerifyArchiveResult } from '../src/archive.ts';
 
+/** Resolve the age-keygen binary: PATH first, then the conventional absolute
+ *  path (some machines install age only to /usr/local/bin). */
+function ageKeygenBin(): string {
+  for (const dir of (process.env.PATH ?? '').split(':')) {
+    const candidate = `${dir}/age-keygen`;
+    try {
+      require('node:fs').accessSync(candidate);
+      return candidate;
+    } catch { /* keep looking */ }
+  }
+  return '/usr/local/bin/age-keygen';
+}
+
+
 interface AgeKeyPair {
   identity: string;
   recipient: string;
@@ -43,7 +57,7 @@ function run(
 
 /** Generate a real age identity pair via the age-keygen CLI. */
 async function generateAgeIdentity(): Promise<AgeKeyPair> {
-  const res = await run('/usr/local/bin/age-keygen', []);
+  const res = await run(ageKeygenBin(), []);
   if (res.code !== 0) {
     throw new Error(`age-keygen failed with code ${res.code}`);
   }

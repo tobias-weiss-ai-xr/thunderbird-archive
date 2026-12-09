@@ -11,6 +11,20 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { startHTTPServer, stopHTTPServer } from '../src/bridge/http.ts';
 
+/** Resolve the age-keygen binary: PATH first, then the conventional absolute
+ *  path (some machines install age only to /usr/local/bin). */
+function ageKeygenBin(): string {
+  for (const dir of (process.env.PATH ?? '').split(':')) {
+    const candidate = `${dir}/age-keygen`;
+    try {
+      require('node:fs').accessSync(candidate);
+      return candidate;
+    } catch { /* keep looking */ }
+  }
+  return '/usr/local/bin/age-keygen';
+}
+
+
 function run(cmd: string, args: string[]): Promise<{ code: number; stdout: Buffer }> {
   return new Promise((resolve) => {
     const child = spawn(cmd, args);
@@ -27,7 +41,7 @@ let server: any;
 beforeEach(async () => {
   stopHTTPServer();
   dir = await mkdtemp(path.join(tmpdir(), 'tba-http-'));
-  const res = await run('/usr/local/bin/age-keygen', []);
+  const res = await run(ageKeygenBin(), []);
   const lines = res.stdout.toString('utf8').split('\n');
   const identity = lines.find((l) => l.startsWith('AGE-SECRET-KEY-1'))!;
   const recipient = lines.map((l) => /\bage1[a-z0-9]{20,}/.exec(l)?.[0]).find(Boolean)!;
