@@ -45,6 +45,30 @@ function isBinaryMissing(err: unknown): boolean {
 }
 
 /**
+ * Resolve the `age` binary. PATH is not trustworthy everywhere: WSL sessions
+ * spawned from Windows PowerShell inherit the *Windows* PATH, so a bare
+ * `age` can be ENOENT even though age is installed. Probe the usual install
+ * locations, honour an explicit AGE_BIN override, then fall back to a bare
+ * `age` (spawn resolves it via PATH).
+ */
+function resolveAgeBin(): string {
+  if (process.env.AGE_BIN) return process.env.AGE_BIN;
+  const { accessSync } = require('node:fs');
+  const candidates = ['/usr/local/bin/age', '/usr/bin/age'];
+  try {
+    const { execSync } = require('node:child_process');
+    const homes = execSync('ls -d /home/* 2>/dev/null', { encoding: 'utf8' }).trim().split('\n');
+    for (const h of homes) candidates.push(`${h}/.local/bin/age`);
+  } catch {
+    /* no /home listing — fine */
+  }
+  for (const c of candidates) {
+    if (c && (() => { try { accessSync(c); return true; } catch { return false; } })()) return c;
+  }
+  return 'age';
+}
+
+/**
  * Shell out to the `age` CLI. Plaintext is only ever piped over stdin and is
  * never written to disk by this module.
  */
@@ -52,7 +76,7 @@ function runAge(args: string[], input?: string | Uint8Array): Promise<AgeResult>
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawn('age', args, { stdio: ['pipe', 'pipe', 'pipe'] });
+      child = spawn(resolveAgeBin(), args, { stdio: ['pipe', 'pipe', 'pipe'] });
     } catch (err) {
       reject(err);
       return;
