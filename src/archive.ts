@@ -235,7 +235,9 @@ async function encryptBlob(
     return { success: false, error: `age encryption failed: ${String(err)}` };
   }
 
-  // Written encrypted output only — plaintext never touches disk.
+  // Written encrypted output only — plaintext never touches disk. Write the
+  // tmp file in the archive dir so the final rename stays on one filesystem
+  // (atomic across devices is not).
   const tmpPath = `${blobPath}.tmp-${randomBytes(6).toString('hex')}`;
   try {
     const handle = await open(tmpPath, 'w');

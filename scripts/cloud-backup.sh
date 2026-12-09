@@ -17,6 +17,8 @@ FOLDER="${NC_FOLDER:-email-archive-backups}"
 
 stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
 tarfile="/tmp/email-archive-$stamp.tar.gz"
+# Remove the local temp copy even on failure — it contains the whole archive.
+trap 'rm -f "$tarfile"' EXIT
 tar czf "$tarfile" -C "$ARCHIVE_DIR" .
 
 base="$NC_URL/remote.php/dav/files/$NC_USER"

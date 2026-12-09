@@ -31,12 +31,24 @@ export type Index = Record<string, IndexEntry>; // sha256 -> headers
 
 const INDEX_FILE = join(homedir(), '.cache', 'thunderbird-archive', 'index.json');
 
+/** state.jsonl lives next to the blobs (config `state_file` overrides). */
+export function statePath(config: { archiveDir: string; stateFile?: string }): string {
+  return config.stateFile ?? join(config.archiveDir, 'state.jsonl');
+}
+
 export function ageDecrypt(file: string, keyFile: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn('age', ['--decrypt', '-i', keyFile, file]);
+    let child;
+    try {
+      child = spawn('age', ['--decrypt', '-i', keyFile, file]);
+    } catch (err) {
+      reject(err);
+      return;
+    }
     const chunks: Buffer[] = [];
     child.stdout.on('data', (c: Buffer) => chunks.push(c));
     child.stderr.on('data', (c: Buffer) => process.stderr.write(c));
+    child.on('error', reject); // ENOENT (age not installed) etc. — 'exit' never fires then
     child.on('exit', (code) =>
       code === 0 ? resolve(Buffer.concat(chunks).toString('utf8')) : reject(new Error(`age exit ${code}`))
     );
@@ -107,10 +119,10 @@ export async function loadIndex(archiveDir: string, keyFile: string, force = fal
   return index;
 }
 
-export async function loadStateMap(archiveDir: string): Promise<Record<string, { folder?: string; messageId?: string }>> {
+export async function loadStateMap(config: { archiveDir: string; stateFile?: string }): Promise<Record<string, { folder?: string; messageId?: string }>> {
   const map: Record<string, { folder?: string; messageId?: string }> = {};
   try {
-    for (const line of (await readFile(join(archiveDir, 'state.jsonl'), 'utf8')).split('\n')) {
+    for (const line of (await readFile(statePath(config), 'utf8')).split('\n')) {
       if (!line.trim()) continue;
       const rec = JSON.parse(line);
       map[rec.sha256] = { folder: rec.folder, messageId: rec.messageId };
@@ -146,7 +158,7 @@ async function main() {
       console.error('search needs a text argument');
       process.exit(1);
     }
-    const state = await loadStateMap(config.archiveDir);
+    const state = await loadStateMap(config);
     const hits = Object.entries(index)
       .filter(([, e]) => [e.from, e.to, e.subject, e.date].some((v) => v?.toLowerCase().includes(q)))
       .sort((a, b) => (b[1].date ?? '').localeCompare(a[1].date ?? ''));

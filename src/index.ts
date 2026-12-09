@@ -257,10 +257,11 @@ const toolDefinitions: ToolDefinition[] = [
     },
     handler: async (params?: any) => {
       const config = getConfig();
+      if (!config.keyFile) return { success: false, error: 'no key_file configured' };
       const q = String(params?.query ?? '').toLowerCase();
       const limit = Math.min(Number(params?.limit ?? 100), 500);
-      const index = await loadIndex(config.archiveDir, config.keyFile!);
-      const state = await loadStateMap(config.archiveDir);
+      const index = await loadIndex(config.archiveDir, config.keyFile);
+      const state = await loadStateMap(config);
       const hits = Object.entries(index)
         .filter(([, e]) => [e.from, e.to, e.subject, e.date].some((v) => v?.toLowerCase().includes(q)))
         .sort((a, b) => (b[1].date ?? '').localeCompare(a[1].date ?? ''))
@@ -275,13 +276,14 @@ const toolDefinitions: ToolDefinition[] = [
     parameters: { sha: { type: 'string', required: true } },
     handler: async (params?: any) => {
       const config = getConfig();
+      if (!config.keyFile) return { success: false, error: 'no key_file configured' };
       const sha = String(params?.sha ?? '');
       if (!/^[0-9a-f]{64}$/.test(sha)) return { success: false, error: 'sha required' };
       try {
-        const raw = await ageDecrypt(blobPathFor(config.archiveDir, sha), config.keyFile!);
+        const raw = await ageDecrypt(blobPathFor(config.archiveDir, sha), config.keyFile);
         const head = parseHeaders(raw);
         const mail = parseMail(raw);
-        const state = await loadStateMap(config.archiveDir);
+        const state = await loadStateMap(config);
         return { success: true, sha, ...head, folder: state[sha]?.folder ?? '', messageId: state[sha]?.messageId ?? '', text: mail.text };
       } catch (err) {
         return { success: false, error: String(err) };

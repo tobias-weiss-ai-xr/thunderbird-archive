@@ -302,7 +302,7 @@ export class Bridge {
             const q = (url.searchParams.get('q') ?? '').toLowerCase();
             const limit = Math.min(Number(url.searchParams.get('limit') ?? 100), 500);
             const index = await loadIndex(config.archiveDir, config.keyFile!);
-            const state = await loadStateMap(config.archiveDir);
+            const state = await loadStateMap(config);
             const hits = Object.entries(index)
               .filter(([, e]) => [e.from, e.to, e.subject, e.date].some((v) => v?.toLowerCase().includes(q)))
               .sort((a, b) => (b[1].date ?? '').localeCompare(a[1].date ?? ''))
@@ -323,7 +323,7 @@ export class Bridge {
             const raw = await ageDecrypt(blobPathFor(config.archiveDir, sha), config.keyFile!);
             const head = parseHeaders(raw);
             const mail = parseMail(raw);
-            const state = await loadStateMap(config.archiveDir);
+            const state = await loadStateMap(config);
             return respond({ success: true, sha, ...head, folder: state[sha]?.folder ?? '', messageId: state[sha]?.messageId ?? '', text: mail.text, html: mail.html ?? '' });
           } catch (err) {
             return respond({ success: false, error: String(err) }, 500);
@@ -342,7 +342,7 @@ export class Bridge {
             const limit = Number(body?.limit ?? 0);
             const config = loadConfig();
             const index = await loadIndex(config.archiveDir, config.keyFile!);
-            const state = await loadStateMap(config.archiveDir);
+            const state = await loadStateMap(config);
             const rows = Object.keys(index)
               .filter((s) => (index[s].date ?? '').includes(' ' + year))
               .map((sha) => ({ sha, folder: state[sha]?.folder ?? '' }))
@@ -422,7 +422,7 @@ export class Bridge {
         }
 
         return new Response('Not Found', { status: 404, headers: cors });
-      }
+      },
     });
 
     console.log(`[MCP Server] HTTP API listening on http://localhost:${this.httpServer.port ?? port}`);

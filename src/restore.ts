@@ -21,9 +21,16 @@ export interface RestoreOutcome {
 
 function ageDecrypt(file: string, keyFile: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn('age', ['--decrypt', '-i', keyFile, file]);
+    let child;
+    try {
+      child = spawn('age', ['--decrypt', '-i', keyFile, file]);
+    } catch (err) {
+      reject(err);
+      return;
+    }
     const chunks: Buffer[] = [];
     child.stdout.on('data', (c: Buffer) => chunks.push(c));
+    child.on('error', reject); // ENOENT (age not installed) etc.
     child.on('exit', (code) =>
       code === 0 ? resolve(Buffer.concat(chunks).toString('utf8')) : reject(new Error(`age --decrypt exit ${code}`))
     );

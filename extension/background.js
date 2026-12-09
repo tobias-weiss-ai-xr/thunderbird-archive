@@ -448,9 +448,11 @@ async function folderCutoff(folderId, folderRules, fallbackMs) {
   return fallbackMs;
 }
 
-function folderSubtree(rootId, recurse) {
+async function folderSubtree(rootId, recurse) {
   const accountId = rootId.split('//')[0];
-  const tree = await browser.folders.getSubFolders(accountId, recurse);
+  // Always fetch the FULL tree: the target folder can be nested below the
+  // first level, and TB's getSubFolders(recurse=false) would miss it.
+  const tree = await browser.folders.getSubFolders(accountId, true);
   let found;
   const walk = (f) => { if (f.id === rootId) found = f; (f.subFolders || []).forEach(walk); };
   tree.forEach(walk);

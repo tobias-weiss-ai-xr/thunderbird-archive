@@ -17,7 +17,7 @@ if (!config.keyFile) {
   process.exit(1);
 }
 const index = await loadIndex(config.archiveDir, config.keyFile);
-const state = await loadStateMap(config.archiveDir);
+const state = await loadStateMap(config);
 const PORT = Number(process.env.TBA_UI_PORT ?? 8770);
 
 function renderMessage(raw: string, folder?: string) {
