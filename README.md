@@ -7,8 +7,12 @@ Thunderbird over a local HTTP polling bridge and writes each one to
 secret key.
 
 The toolset is exposed to any MCP client (Claude Desktop, VS Code, ...) as an
-MCP server with six tools (`list_accounts`, `list_folders`, `list_messages`,
-`fetch_message`, `archive_email`, `verify_archive`).
+MCP server: the six core tools (`list_accounts`, `list_folders`,
+`list_messages`, `fetch_message`, `archive_email`, `verify_archive`) plus
+`archive_sweep`, `search_archive`, `get_archived_message`, and
+`restore_email`.
+
+![Extension popup — the control center](docs/screenshots/extension-popup.png)
 
 > **Bridge architecture modeled after [thunderbird-mcp](https://github.com/tobias-weiss-ai-xr/thunderbird-mcp) (MIT).**
 
@@ -99,6 +103,11 @@ ENABLE_HTTP_SERVER=true bun run src/index.ts
 4. The extension polls `http://127.0.0.1:8642` and announces itself. Check
    `http://127.0.0.1:8642/health` → `thunderbirdConnected: true`.
 
+![Thunderbird with the extension installed](docs/screenshots/thunderbird-main.png)
+
+*The extension's toolbar button sits in the Thunderbird toolbar; its popup is
+the control center shown above.*
+
 ### 6. Register the MCP client
 
 Point your MCP client at the server as a **stdio** MCP server:
@@ -124,13 +133,23 @@ requirements, profile install paths, permissions, and troubleshooting.
 
 `state.jsonl` holds no headers (privacy rule), so the CLI decrypts the blobs
 once and caches the headers in a **local-only index**
-(`~/.cache/thunderbird-archive/index.json` — never inside the synced dir):
+(`~/.cache/thunderbird-archive/index-<dir-hash>.json` — never inside the
+synced dir):
 
 ```sh
 bun run src/cli.ts reindex                    # one-off pass over all blobs
 bun run src/cli.ts search rechnung            # date/from/subject/to matches
 bun run src/cli.ts show 9089ff12cbaa          # full raw message by hash prefix
 ```
+
+![Archive search UI](docs/screenshots/archive-search.png)
+
+*Local web UI (`bun run src/ui.ts`, loopback only): header search over the
+encrypted archive.*
+
+![Decrypted message view](docs/screenshots/archive-message.png)
+
+*Bodies are decrypted per request and never cached to disk.*
 
 Re-runs only decrypt new blobs. ~5,000 blobs index in ~10 s on a laptop.
 
@@ -183,7 +202,7 @@ until a full profile rescan).
 
 ## Usage (MCP tools)
 
-All six tools are exposed under the `thunderbird-archive` MCP server:
+All tools are exposed under the `thunderbird-archive` MCP server:
 
 | Tool | Params | Description |
 |---|---|---|
@@ -193,6 +212,10 @@ All six tools are exposed under the `thunderbird-archive` MCP server:
 | `fetch_message` | `messageId` (required) | Fetch the raw RFC822 text of a message |
 | `archive_email` | `messageId` (required), `account?`, `folder?` | Fetch a message raw and archive it as an age-encrypted blob |
 | `verify_archive` | `{}` | Verify every blob decrypts and matches its content hash (requires `key_file`) |
+| `archive_sweep` | `olderThanDays?`, `skipUnread?`, `tagAfter?`, `deleteAfter?` | Sweep every folder of every account (deletes only on explicit `deleteAfter: true`) |
+| `search_archive` | `query` (required), `limit?` | Search the archive by subject/from/to/date (header index) |
+| `get_archived_message` | `sha` (required) | Decrypt one blob and return headers + readable text body |
+| `restore_email` | `sha` (required), `folderId` (required) | Verify a blob's hash and re-import it into a Thunderbird folder |
 
 ### Examples
 

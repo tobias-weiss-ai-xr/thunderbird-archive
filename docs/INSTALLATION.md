@@ -4,13 +4,13 @@ This guide covers installing and troubleshooting **thunderbird-archive** — the
 Thunderbird extension (`.xpi`) and the FastMCP server that it talks to over a
 local HTTP bridge.
 
-> **Bridge architecture modeled after [thunderbird-mcp](https://github.com/thunderbird-mcp) (MIT).**
+> **Bridge architecture modeled after [thunderbird-mcp](https://github.com/tobias-weiss-ai-xr/thunderbird-mcp) (MIT).**
 
 ## Requirements
 
 | Component | Requirement |
 |---|---|
-| **Thunderbird** | **102.0 or newer** (the extension's manifest pins `strict_min_version` to `102.0`) |
+| **Thunderbird** | **115.0 or newer** (the extension's manifest pins `strict_min_version` to `115.0`) |
 | **Runtime** | [Bun](https://bun.sh) 1.4+ (the MCP server is a Bun/TypeScript project), `"type": "module"` |
 | **age CLI** | [`age`](https://age-encryption.org/) / `age-keygen` v1.2.1+ must be on `PATH` (the server shells out to it; it does **not** implement age crypto itself) |
 | **Config** | `~/.config/thunderbird-archive/config.toml` (copied from `config.example.toml`), with `archive_dir` inside your cloud-synced folder and `key_file` outside |
@@ -106,11 +106,11 @@ The server cannot see the extension. Check, in order:
 5. **Extension sees `NetworkError` on every poll?** This is a CORS failure: the
    bridge must answer with `Access-Control-Allow-Origin`. Current builds already
    do. If you run an older server, restart it from current `main`.
-5. **Server + extension agree on loopback?** The bridge binds `127.0.0.1`; if
+6. **Server + extension agree on loopback?** The bridge binds `127.0.0.1`; if
    something else is already squatting on port 8642, health checks will fail.
-6. **Check `health` again** after the extension loads — `thunderbirdConnected`
+7. **Check `health` again** after the extension loads — `thunderbirdConnected`
    flips to `true` once the extension POSTs its `{status:"connected"}` beacon.
-7. **Replaced the `.xpi` but nothing polls?** Restart Thunderbird completely —
+8. **Replaced the `.xpi` but nothing polls?** Restart Thunderbird completely —
    the extension only reloads at startup. If it stays silent after a restart,
    check that `addonStartup.json.lz4` was NOT deleted; without it TB skips
    starting the background script.
