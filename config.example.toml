@@ -5,7 +5,7 @@
 # (or point at a different file with the TB_ARCHIVE_CONFIG env var).
 #
 # This project archives mail as age-encrypted, content-addressed blobs
-# (<archive_dir>/<sha256>.age). The mail provider / sync folder must only
+# (<archive_dir>/<xx>/<sha256>.age, sharded into 256 subfolders). The mail provider / sync folder must only
 # ever see opaque .age files — plaintext never touches the sync folder.
 #
 # Threat model: put archive_dir INSIDE a cloud-synced folder (Nextcloud,

@@ -3,8 +3,9 @@
 A **Thunderbird WebExtension + FastMCP server** that archives your email as
 **age-encrypted, content-addressed blobs**. It fetches raw RFC822 messages from
 Thunderbird over a local HTTP polling bridge and writes each one to
-`<archive_dir>/<sha256-of-plaintext>.age`, decryptable only with your age
-secret key.
+`<archive_dir>/<first-2-chars-of-sha256>/<sha256>.age` (blobs are sharded into
+256 subfolders so no single directory grows large enough to stress the sync
+client or shell globbing), decryptable only with your age secret key.
 
 The toolset is exposed to any MCP client (Claude Desktop, VS Code, ...) as an
 MCP server: the six core tools (`list_accounts`, `list_folders`,
@@ -28,7 +29,8 @@ thunderbird-archive solves that:
 - Every message is encrypted **before** it is written anywhere, using your
   [`age`](https://age-encryption.org/) public key.
 - The sync folder holds **only opaque `.age` files** plus a small `state.jsonl`
-  index (message ids, hashes, paths — **never** subject, sender, or body).
+  index (per message: an internal id, account, folder, Thunderbird message id,
+  blob hash and path — **never** subject, sender, or body).
 - Your cloud provider, the filesystem, or anyone who steals the sync folder
   sees only ciphertext; they cannot read a single email.
 
@@ -37,7 +39,7 @@ Thunderbird ──(local loopback bridge)──▶ FastMCP server ──▶ age 
                                                                     │
                                               cloud-synced folder   ▼
                                          ┌─────────────────────────────────┐
-                                         │  .../<sha256>.age   (opaque)   │
+                                         │  .../<xx>/<sha256>.age (opaque)│
                                          └─────────────────────────────────┘
 ```
 
