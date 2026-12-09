@@ -282,8 +282,11 @@ async function handleCreateFolder(request) {
 }
 
 // Remote-initiated sweep over every folder of every account. Returns as soon
-// as enumeration is done (progress via badge); defaults protect unread mail
-// for unattended callers — the UI checkbox passes its choice explicitly.
+// as enumeration is done (progress via badge). Deleting is destructive, so it
+// ONLY happens on an explicit deleteAfter:true — the stored deleteAfter
+// default (meant for the extension's own UI/auto paths) is never applied to
+// remote callers. Unread protection defaults on for unattended callers; the
+// UI checkbox passes its choice explicitly.
 async function handleSweep(request) {
   const s = await getSettings();
   const days = typeof request.olderThanDays === 'number' ? request.olderThanDays : s.olderThanDays;
@@ -313,7 +316,7 @@ async function handleSweep(request) {
   }
   runJob(items, {
     tagAfter: typeof request.tagAfter === 'boolean' ? request.tagAfter : s.tagAfter,
-    deleteAfter: typeof request.deleteAfter === 'boolean' ? request.deleteAfter : s.deleteAfter,
+    deleteAfter: request.deleteAfter === true,
     forceDeleteUnread: skipUnread === false
   }).then((sum) => console.log('[tba] runJob resolved', JSON.stringify(sum)))
     .catch((e) => console.error('[tba] runJob REJECTED:', String(e), e && e.stack));

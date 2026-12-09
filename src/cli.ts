@@ -14,10 +14,11 @@
 //   bun run src/cli.ts restore <sha> <folderId>  re-import into TB (needs running server)
 //   bun run src/cli.ts reindex              force a fresh index build
 
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { loadConfig } from './config.ts';
 import { blobPathFor, walkBlobs } from './archive.ts';
 
@@ -29,7 +30,14 @@ export interface IndexEntry {
 }
 export type Index = Record<string, IndexEntry>; // sha256 -> headers
 
-const INDEX_FILE = join(homedir(), '.cache', 'thunderbird-archive', 'index.json');
+/**
+ * Header index cache location. Per archive dir (hashed) — one global file
+ * would let two archives (or two test servers) overwrite each other's index.
+ */
+export function indexFileFor(archiveDir: string): string {
+  const slug = createHash('sha256').update(archiveDir).digest('hex').slice(0, 16);
+  return join(homedir(), '.cache', 'thunderbird-archive', `index-${slug}.json`);
+}
 
 /** state.jsonl lives next to the blobs (config `state_file` overrides). */
 export function statePath(config: { archiveDir: string; stateFile?: string }): string {
@@ -86,36 +94,43 @@ export function parseHeaders(raw: string): IndexEntry {
 }
 
 /** Read the raw blob for every hash not yet indexed; returns the updated index. */
-export async function buildIndex(archiveDir: string, keyFile: string, index: Index): Promise<Index> {
+export async function buildIndex(archiveDir: string, keyFile: string, index: Index, indexFile?: string): Promise<Index> {
+  const file = indexFile ?? indexFileFor(archiveDir);
   const files = await walkBlobs(archiveDir);
-  let done = 0;
+  let pending = 0;
   for (const f of files) {
     const sha = f.slice(f.lastIndexOf('/') + 1, -'.age'.length);
     if (index[sha]) continue;
+    pending++;
     try {
       const raw = await ageDecrypt(join(archiveDir, f), keyFile);
       index[sha] = parseHeaders(raw);
     } catch (err) {
       console.error(`skip ${sha}: ${String(err)}`);
     }
-    if (++done % 500 === 0) console.error(`indexed ${done}/${files.length - Object.keys(index).length + done}…`);
+    if (pending % 500 === 0) console.error(`indexed ${pending}/${files.length} new blobs…`);
   }
-  await mkdir(join(INDEX_FILE, '..'), { recursive: true });
-  await writeFile(INDEX_FILE, JSON.stringify(index));
+  // Atomic write: a half-written index would parse as garbage on the next
+  // run and silently rebuild from scratch.
+  await mkdir(join(file, '..'), { recursive: true });
+  const tmp = `${file}.tmp-${process.pid}`;
+  await writeFile(tmp, JSON.stringify(index));
+  await rename(tmp, file);
   return index;
 }
 
 export async function loadIndex(archiveDir: string, keyFile: string, force = false): Promise<Index> {
+  const indexFile = indexFileFor(archiveDir);
   let index: Index = {};
   if (!force) {
     try {
-      index = JSON.parse(await readFile(INDEX_FILE, 'utf8'));
+      index = JSON.parse(await readFile(indexFile, 'utf8'));
     } catch {
       /* first run */
     }
   }
   const blobs = (await walkBlobs(archiveDir)).map((f) => f.slice(f.lastIndexOf('/') + 1, -4));
-  if (force || blobs.some((b) => !index[b])) await buildIndex(archiveDir, keyFile, index);
+  if (force || blobs.some((b) => !index[b])) await buildIndex(archiveDir, keyFile, index, indexFile);
   return index;
 }
 
@@ -148,7 +163,7 @@ async function main() {
   }
   if (cmd === 'reindex') {
     await loadIndex(config.archiveDir, config.keyFile, true);
-    console.log('index rebuilt:', INDEX_FILE);
+    console.log('index rebuilt:', indexFileFor(config.archiveDir));
     return;
   }
   const index = await loadIndex(config.archiveDir, config.keyFile);

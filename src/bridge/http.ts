@@ -19,7 +19,9 @@
 // explicitly, optionally with their own port.
 
 import { serve } from 'bun';
-import { loadConfig } from '../config.ts';
+import { statSync } from 'node:fs';
+import { loadConfig, CONFIG_PATH_ENV, DEFAULT_CONFIG_PATH } from '../config.ts';
+import type { AppConfig } from '../config.ts';
 import { loadIndex, loadStateMap, ageDecrypt, parseHeaders } from '../cli.ts';
 import { blobPathFor } from '../archive.ts';
 import { parseMail } from '../mailtext.ts';
@@ -37,6 +39,40 @@ export const NOT_CONNECTED_ERROR = 'Thunderbird extension not connected';
 
 /** Resolver stored in pendingRequests, invoked when the extension answers. */
 export type PendingResolver = (response: BridgeResponse) => void;
+
+/** Whether a thrown error is "the binary could not be spawned". */
+export function isBinaryMissing(err: unknown): boolean {
+  return err instanceof Error && (err as NodeJS.ErrnoException).code === 'ENOENT';
+}
+
+/**
+ * The app config, cached and re-validated on use: config.toml is re-read only
+ * when its mtime changed (the old code re-read and re-parsed it on EVERY
+ * HTTP request). If the config is broken, callers get a clean
+ * { success:false, error } from the endpoint catch instead of silence.
+ */
+let _cachedConfig: { path: string; config: AppConfig; mtimeMs: number | null } | null = null;
+function configPath(): string {
+  return process.env[CONFIG_PATH_ENV] ?? DEFAULT_CONFIG_PATH();
+}
+function getConfig(): AppConfig {
+  const path = configPath();
+  let mtimeMs: number | null = null;
+  try {
+    mtimeMs = statSync(path).mtimeMs;
+  } catch {
+    /* unreadable config: loadConfig() below produces the real error */
+  }
+  if (!_cachedConfig || _cachedConfig.path !== path || _cachedConfig.mtimeMs !== mtimeMs) {
+    _cachedConfig = { path, config: loadConfig(path), mtimeMs };
+  }
+  return _cachedConfig.config;
+}
+/** Config + a required key_file, or null when decryption is not configured. */
+function getConfigWithKey(): { config: AppConfig; keyFile: string } | null {
+  const config = getConfig();
+  return config.keyFile ? { config, keyFile: config.keyFile } : null;
+}
 
 /**
  * One HTTP polling bridge. Keep one per process unless you need isolation.
@@ -218,7 +254,7 @@ export class Bridge {
             if (typeof body?.raw !== 'string') {
               return respond({ success: false, error: 'raw must be a string' }, 400);
             }
-            const config = loadConfig();
+            const config = getConfig();
             console.log('[MCP Server] POST /api/archive', String(body.raw.length) + 'B');
             const outcome = await archiveRawMessage({
               raw: body.raw,
@@ -238,7 +274,7 @@ export class Bridge {
         if (url.pathname === '/api/restore' && req.method === 'POST') {
           try {
             const body: any = await req.json();
-            return respond(await restoreRaw(loadConfig(), String(body?.sha ?? ''), String(body?.folderId ?? '')));
+            return respond(await restoreRaw(getConfig(), String(body?.sha ?? ''), String(body?.folderId ?? '')));
           } catch (err) {
             return respond({ success: false, error: String(err) }, 400);
           }
@@ -266,8 +302,10 @@ export class Bridge {
             if (!/^\d{4}$/.test(year) || !folderId) {
               return respond({ success: false, error: 'year (YYYY) and folderId are required' }, 400);
             }
-            const config = loadConfig();
-            const index = await loadIndex(config.archiveDir, config.keyFile!);
+            const withKey = getConfigWithKey();
+            if (!withKey) return respond({ success: false, error: 'no key_file configured' });
+            const config = withKey.config;
+            const index = await loadIndex(config.archiveDir, withKey.keyFile);
             const all = Object.keys(index).filter((s) => (index[s].date ?? '').includes(' ' + year));
             const limit = Number(body?.limit ?? 0);
             const shas = limit > 0 ? all.slice(0, limit) : all;
@@ -278,7 +316,7 @@ export class Bridge {
             const blobs: string[] = [];
             for (const sha of shas) {
               try {
-                blobs.push(await ageDecrypt(blobPathFor(config.archiveDir, sha), config.keyFile!));
+                blobs.push(await ageDecrypt(blobPathFor(config.archiveDir, sha), withKey.keyFile));
               } catch (err) {
                 failed.push(sha.slice(0, 12));
               }
@@ -298,10 +336,12 @@ export class Bridge {
         // Archive search (headers only) — same local index as the CLI.
         if (url.pathname === '/api/archive/search') {
           try {
-            const config = loadConfig();
+            const withKey = getConfigWithKey();
+            if (!withKey) return respond({ success: false, error: 'no key_file configured' });
+            const config = withKey.config;
             const q = (url.searchParams.get('q') ?? '').toLowerCase();
             const limit = Math.min(Number(url.searchParams.get('limit') ?? 100), 500);
-            const index = await loadIndex(config.archiveDir, config.keyFile!);
+            const index = await loadIndex(config.archiveDir, withKey.keyFile);
             const state = await loadStateMap(config);
             const hits = Object.entries(index)
               .filter(([, e]) => [e.from, e.to, e.subject, e.date].some((v) => v?.toLowerCase().includes(q)))
@@ -317,10 +357,12 @@ export class Bridge {
         // Archive message display (decrypted on demand, never cached to disk).
         if (url.pathname === '/api/archive/message') {
           try {
-            const config = loadConfig();
+            const withKey = getConfigWithKey();
+            if (!withKey) return respond({ success: false, error: 'no key_file configured' });
+            const config = withKey.config;
             const sha = String(url.searchParams.get('sha') ?? '');
             if (!/^[0-9a-f]{64}$/.test(sha)) return respond({ success: false, error: 'sha required' }, 400);
-            const raw = await ageDecrypt(blobPathFor(config.archiveDir, sha), config.keyFile!);
+            const raw = await ageDecrypt(blobPathFor(config.archiveDir, sha), withKey.keyFile);
             const head = parseHeaders(raw);
             const mail = parseMail(raw);
             const state = await loadStateMap(config);
@@ -340,8 +382,10 @@ export class Bridge {
             if (!/^\d{4}$/.test(year)) return respond({ success: false, error: 'year (YYYY) required' }, 400);
             const onlyFolder = String(body?.folder ?? '');
             const limit = Number(body?.limit ?? 0);
-            const config = loadConfig();
-            const index = await loadIndex(config.archiveDir, config.keyFile!);
+            const withKey = getConfigWithKey();
+            if (!withKey) return respond({ success: false, error: 'no key_file configured' });
+            const config = withKey.config;
+            const index = await loadIndex(config.archiveDir, withKey.keyFile);
             const state = await loadStateMap(config);
             const rows = Object.keys(index)
               .filter((s) => (index[s].date ?? '').includes(' ' + year))
@@ -372,7 +416,7 @@ export class Bridge {
               const blobs: string[] = [];
               for (const sha of shas) {
                 try {
-                  blobs.push(await ageDecrypt(blobPathFor(config.archiveDir, sha), config.keyFile!));
+                  blobs.push(await ageDecrypt(blobPathFor(config.archiveDir, sha), withKey.keyFile));
                 } catch { /* counted as failed below */ }
               }
               let moved = 0;
