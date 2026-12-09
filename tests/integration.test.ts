@@ -17,17 +17,21 @@ import { spawn } from 'node:child_process';
 import { getTool, startHTTPServer, stopHTTPServer } from '../src/index.ts';
 import { sha256Hex } from '../src/archive.ts';
 
-/** Resolve the age-keygen binary: PATH first, then the conventional absolute
- *  path (some machines install age only to /usr/local/bin). */
+/** Resolve the age-keygen binary: probe the usual install locations, then a
+ *  bare `age-keygen` (spawn resolves it via PATH). The PATH scan alone is not
+ *  enough: on Windows, WSL sessions spawned from PowerShell inherit the
+ *  *Windows* PATH, so ~/.local/bin never appears in process.env.PATH. */
 function ageKeygenBin(): string {
-  for (const dir of (process.env.PATH ?? '').split(':')) {
-    const candidate = `${dir}/age-keygen`;
-    try {
-      require('node:fs').accessSync(candidate);
-      return candidate;
-    } catch { /* keep looking */ }
+  const { accessSync } = require('node:fs');
+  const candidates = [
+    '/usr/local/bin/age-keygen',
+    '/usr/bin/age-keygen',
+    `${process.env.HOME ?? ''}/.local/bin/age-keygen`,
+  ];
+  for (const c of candidates) {
+    if (c && (() => { try { accessSync(c); return true; } catch { return false; } })()) return c;
   }
-  return '/usr/local/bin/age-keygen';
+  return 'age-keygen';
 }
 
 
