@@ -15,6 +15,10 @@ local HTTP bridge.
 | **age CLI** | [`age`](https://age-encryption.org/) / `age-keygen` v1.2.1+ must be on `PATH` (the server shells out to it; it does **not** implement age crypto itself) |
 | **Config** | `~/.config/thunderbird-archive/config.toml` (copied from `config.example.toml`), with `archive_dir` inside your cloud-synced folder and `key_file` outside |
 
+The config path resolves against your home directory on **Linux, macOS, and
+Windows** alike (on Windows: `%USERPROFILE%\.config\thunderbird-archive\`).
+Override with the `TB_ARCHIVE_CONFIG` environment variable if needed.
+
 ## Build the extension
 
 ```sh
@@ -41,9 +45,11 @@ check the contents with `bash scripts/build-xpi.sh -c`.
 
 **Alternate (profile install path):**
 
-1. Find your Thunderbird profile directory:
-   - Linux: `~/.thunderbird/<profile>/` (see `about:support` → *Profile Folder*).
-   - macOS: `~/Library/Thunderbird/Profiles/<profile>/`.
+1. Find your Thunderbird profile directory — easiest via Thunderbird →
+   **Help → Troubleshooting Information** (`about:support`) → *Profile Folder* /
+   *Profilordner*. Typical defaults:
+   - Linux: `~/.thunderbird/<profile>/`.
+   - macOS: `~/Library/Application Support/Thunderbird/Profiles/<profile>/`.
    - Windows: `%APPDATA%\Thunderbird\Profiles\<profile>\`.
 2. Create an `extensions/` subdirectory if it doesn't exist.
 3. Copy the `.xpi` there, named after the add-on ID:
@@ -68,9 +74,25 @@ The extension requests (see `extension/manifest.json`):
 
 ## Start the server
 
+### Linux / macOS
+
 ```sh
 ENABLE_HTTP_SERVER=true bun run src/index.ts
 ```
+
+### Windows (PowerShell)
+
+```powershell
+$env:ENABLE_HTTP_SERVER = "true"
+bun run src/index.ts
+```
+
+(or in cmd.exe: `set ENABLE_HTTP_SERVER=true&& bun run src/index.ts`)
+
+To keep the bridge running after closing the terminal, start it as a
+background process: on Windows use `Start-Process` or a scheduled task;
+on Linux/macOS use a systemd user service (see
+`deploy/tbarch-server.service`) or `nohup`.
 
 - `ENABLE_HTTP_SERVER=true` must be set, or the HTTP bridge the extension polls
   will not start.
@@ -122,12 +144,22 @@ The server shells out to the `age` CLI for encryption (`age -r <recipient>`,
 fails with an error (e.g. `{ success: false, error: ... }` mentioning the
 missing binary).
 
-Fix:
+Fix — install age per platform (all verified working):
 
-- Install the `age` CLI for your OS (e.g. `brew install age` on macOS,
-  `apt install age` on Debian/Ubuntu, `pacman -S age` on Arch, or the official
-  binaries from https://age-encryption.org/).
-- Confirm with `age --version` and `age-keygen --help`.
+| Platform | Install | Notes |
+|---|---|---|
+| Debian/Ubuntu | `sudo apt install age` | |
+| Arch | `sudo pacman -S age` | |
+| macOS | official binary: `age-v1.2.1-darwin-amd64.tar.gz` (Apple Silicon: `-darwin-arm64`) | `brew install age` also works but is slow; without sudo rights, install to `~/.local/bin` and add it to `PATH` |
+| Windows | `winget`/`choco` do **not** reliably provide age — download the official `age-v1.2.1-windows-amd64.zip` from https://github.com/FiloSottile/age/releases and unpack (e.g. `%LOCALAPPDATA%\age\age\`), then add that folder to your **user PATH** | Verified 2026-12-09: `choco install age` fails with "package may not be found" |
+
+- Confirm with `age --version` and `age-keygen --version`.
+- **Important on Windows**: the server probes `/usr/local/bin/age`,
+  `/usr/bin/age` and `~/.local/bin/age` (Linux paths) and then falls back to
+  bare `age` resolved via `PATH`. A user-PATH install works; if age is
+  installed somewhere unusual, set `AGE_BIN` to the full path of `age.exe`.
+- On Windows, `age-keygen` may warn *"writing secret key to a world-readable
+  file"* — expected for NTFS without ACL hardening; harmless.
 - Restart the MCP server so it picks up the updated `PATH`.
 
 ### Server won't archive: `no key_file configured` (only for `verify_archive`)
@@ -139,7 +171,27 @@ dedup trusts blob filenames instead of cryptographically confirming them.
 
 ### Config not found
 
-The server loads `~/.config/thunderbird-archive/config.toml` by default. Copy
-it from the repo (`cp config.example.toml ~/.config/thunderbird-archive/config.toml`)
-or point elsewhere with the `TB_ARCHIVE_CONFIG` env var. A missing
+The server loads `~/.config/thunderbird-archive/config.toml` by default
+(Windows: `%USERPROFILE%\.config\thunderbird-archive\config.toml`). Copy it
+from the repo:
+
+```sh
+# Linux / macOS
+cp config.example.toml ~/.config/thunderbird-archive/config.toml
+```
+
+```powershell
+# Windows
+New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.config\thunderbird-archive"
+Copy-Item config.example.toml "$env:USERPROFILE\.config\thunderbird-archive\config.toml"
+```
+
+…or point elsewhere with the `TB_ARCHIVE_CONFIG` env var. A missing
 `archive_dir` or `age_recipient` is a hard config error.
+
+### Build the .xpi on Windows
+
+`scripts/build-xpi.sh` is a POSIX shell script — run it from Git Bash (bundled
+with Git for Windows) or WSL. It packs the extension via `zip` or
+`python3 -m zipfile`, both of which are available in those shells. The result
+is a normal `.xpi` usable by Windows Thunderbird.

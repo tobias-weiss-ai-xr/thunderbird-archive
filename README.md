@@ -87,11 +87,22 @@ bash scripts/build-xpi.sh
 ### 4. Start the MCP server (+ HTTP bridge)
 
 ```sh
+# Linux / macOS
 ENABLE_HTTP_SERVER=true bun run src/index.ts
+```
+
+```powershell
+# Windows (PowerShell)
+$env:ENABLE_HTTP_SERVER = "true"
+bun run src/index.ts
 ```
 
 - `ENABLE_HTTP_SERVER=true` starts the local HTTP polling bridge that the
   Thunderbird extension talks to (loopback `127.0.0.1:8642`).
+- All config paths (`~/.config/thunderbird-archive/…`) resolve on Windows too
+  (`%USERPROFILE%\.config\…`). See
+  [docs/INSTALLATION.md](docs/INSTALLATION.md) for platform-specific notes
+  (age install on macOS/Windows, background startup, profile paths).
 - `import.meta.main` gates the actual MCP server startup when run as the entry
   point (so importing the module from tests is side-effect free).
 
