@@ -508,6 +508,14 @@ browser.menus.onClicked.addListener(async (info) => {
   runJob(msgs.map((m) => ({ messageId: String(m.id) })), { tagAfter: s.tagAfter, deleteAfter: s.deleteAfter });
 });
 
+// Ctrl+Shift+K (manifest command): open the archive search. Thunderbird's
+// own Ctrl+K global search bar has no WebExtension API, so this is the
+// closest keyboard entry point; the shortcut can be changed in
+// Extras → Tastatureinstellungen → "Archiv durchsuchen".
+browser.commands.onCommand.addListener((command) => {
+  if (command === 'archive-search') browser.runtime.openOptionsPage();
+});
+
 // --- Popup commands -------------------------------------------------------
 browser.runtime.onMessage.addListener(async (req) => {
   if (req.cmd === 'archiveFolder') {

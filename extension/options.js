@@ -104,5 +104,19 @@ $('rows').addEventListener('click', (e) => {
 
 (async () => {
   await populateAccounts();
+  // Handoff from the popup search: open a specific message or run a query.
+  const handoff = await browser.storage.local.get('openArchive');
+  if (handoff.openArchive) {
+    await browser.storage.local.remove('openArchive');
+    if (handoff.openArchive.sha) {
+      $('q').value = '';
+      await search();
+      await show(handoff.openArchive.sha);
+      return;
+    }
+    if (handoff.openArchive.q) {
+      $('q').value = handoff.openArchive.q;
+    }
+  }
   await search();
 })();

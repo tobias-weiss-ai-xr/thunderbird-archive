@@ -69,10 +69,55 @@ async function saveSetting(key, value) {
 }
 
 $('account').addEventListener('change', populateFolders);
+
+// --- archive search (top of popup) ----------------------------------------
+// Live search against the bridge index; click a hit to open it on the
+// options page (full reader + restore). 🔍 opens the options page directly.
+let searchTimer;
+function openOptionsWith(sha) {
+  // The options page reads ?q= / ?sha= from its own URL when opened via the
+  // runtime; simplest reliable channel is a storage handoff.
+  browser.storage.local.set({ openArchive: sha ? { sha } : { q: $('searchQ').value } });
+  browser.runtime.openOptionsPage();
+}
+
+const esc = (s) => (s || '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+
+async function runSearch() {
+  const q = $('searchQ').value.trim();
+  const box = $('searchResults');
+  if (!q) { box.hidden = true; box.innerHTML = ''; return; }
+  try {
+    const d = await fetch(`${BRIDGE}/api/archive/search?q=${encodeURIComponent(q)}&limit=5`).then((r) => r.json());
+    if (!d.success) throw new Error(d.error);
+    box.hidden = false;
+    box.innerHTML = d.hits.length
+      ? d.hits.map((h) => `<a href="#" data-sha="${h.sha}" title="${esc(h.subject)}">${esc((h.date || '').slice(0, 16))} · ${esc(h.subject || '(ohne Betreff)')}</a>`).join('')
+      : '<span class="hint">nichts gefunden</span>';
+  } catch (e) {
+    box.hidden = false;
+    box.innerHTML = `<span class="hint">Suche fehlgeschlagen: ${esc(String(e).slice(0, 60))}</span>`;
+  }
+}
+$('searchQ').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(runSearch, 200);
+});
+$('searchQ').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); runSearch().then(() => {
+    const first = $('searchResults').querySelector('a');
+    if (first) openOptionsWith(first.dataset.sha);
+  }); }
+});
+$('searchGo').addEventListener('click', () => openOptionsWith(null));
+$('searchResults').addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-sha]');
+  if (a) { e.preventDefault(); openOptionsWith(a.dataset.sha); }
+});
 $('tagAfter').addEventListener('change', (e) => saveSetting('tagAfter', e.target.checked));
 $('autoInbox').addEventListener('change', (e) => saveSetting('autoInbox', e.target.checked));
 $('deleteAfter').addEventListener('change', (e) => saveSetting('deleteAfter', e.target.checked));
-$('openSearch') && $('openSearch').addEventListener('click', (e) => { e.preventDefault(); browser.runtime.openOptionsPage(); });
+$('openSearch') && $('openSearch').addEventListener('click', (e) => { e.preventDefault(); openOptionsWith(null); });
 $('olderThan').addEventListener('change', (e) => saveSetting('olderThanDays', Number(e.target.value)));
 
 async function loadFolderRule() {

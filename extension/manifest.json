@@ -22,6 +22,15 @@
       "32": "icons/icon-32.png"
     }
   },
+  "commands": {
+    "archive-search": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+K",
+        "mac": "Command+Shift+K"
+      },
+      "description": "Archiv durchsuchen (encrypted archive search)"
+    }
+  },
   "background": {
     "scripts": [
       "background.js"

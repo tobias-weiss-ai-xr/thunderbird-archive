@@ -32,10 +32,35 @@ button {
   cursor: pointer;
 }
 footer { color: #666; font-size: 11px; margin-top: 8px; }
+.searchbar { display: flex; gap: 6px; margin-bottom: 10px; }
+.searchbar input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #ccd4e0;
+  font-size: 12px;
+}
+.searchbar button {
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 0;
+  background: #1d4e89;
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+#searchResults { margin: -4px 0 10px; font-size: 12px; }
+#searchResults a { color: #1d4e89; text-decoration: none; display: block; padding: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#searchResults a:hover { text-decoration: underline; }
 @media (prefers-color-scheme: dark) {
   body { --fg: #eee; --bg: #2a2a2e; color: var(--fg); background: var(--bg); }
   select, button { background: #3a3a40; color: #eee; border-color: #555; }
   footer { color: #aaa; }
+  .searchbar input { background: #3a3a40; color: #eee; border-color: #555; }
+  .searchbar button { background: #2f6db8; }
+  #searchResults a { color: #7db3e8; }
 }
 
 .hint { color:#888; font-size:11px; margin:2px 0 0; }

@@ -5,6 +5,12 @@
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
+  <div class="searchbar">
+    <input id="searchQ" type="search" placeholder="Archiv durchsuchen …" aria-label="Archiv durchsuchen">
+    <button id="searchGo" title="Volle Suche opens the archive page">🔍</button>
+  </div>
+  <div id="searchResults" hidden></div>
+
   <header>
     <span id="dot" class="dot"></span>
     <span id="status">…</span>
@@ -57,7 +63,6 @@
 
   <footer>
     <span id="lastRun">Letzter Lauf: —</span>
-    <p class="hint"><a href="#" id="openSearch">Archiv durchsuchen</a></p>
   </footer>
   <script src="popup.js"></script>
 </body>
