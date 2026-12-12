@@ -43,3 +43,23 @@ state_file = "~/.config/thunderbird-archive/state.jsonl"
 # Default 8642. Must match the bridge port wired into the Thunderbird
 # extension / HTTP polling.
 bridge_port = 8642
+
+# OPTIONAL — namespace within a SHARED sync folder. Several machines can
+# archive into ONE cloud-synced folder without colliding when each uses its
+# own namespace: work mail -> namespace "work", personal mail -> "personal".
+# When set, `archive_dir` is treated as the SYNC ROOT and the blobs +
+# state.jsonl live in <archive_dir>/<namespace>/. Leave unset for a dedicated
+# folder (the previous behaviour).
+#   archive_dir = "~/Nextcloud/email-archive"   (the sync root)
+#   namespace   = "work"                        -> ~/Nextcloud/email-archive/work/
+# namespace = "work"
+
+# OPTIONAL — account sanity check. A substring (e.g. the Nextcloud account
+# URL) that must be confirmable on this machine before archiving is allowed.
+# The server looks for it in a `.thunderbird-archive-account` marker file in
+# the sync root, or (best-effort) the local Nextcloud client config. If it is
+# set and NOT found, archiving is refused — this protects against writing into
+# the WRONG account's sync folder (e.g. a personal machine pointed at a work
+# account). Place a marker file to satisfy it:
+#   echo "account = next.hessenbox.de" > <sync-root>/.thunderbird-archive-account
+# expect_account = "next.hessenbox.de"

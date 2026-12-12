@@ -26,6 +26,7 @@ import { loadIndex, loadStateMap, ageDecrypt, parseHeaders } from '../cli.ts';
 import { blobPathFor } from '../archive.ts';
 import { parseMail } from '../mailtext.ts';
 import { archiveRawMessage } from '../archive.ts';
+import { verifyNamespace } from '../archive-identity.ts';
 import { restoreRaw } from '../restore.ts';
 import type { BridgeRequest, BridgeResponse, MessageId } from '../types/bridge.ts';
 
@@ -255,6 +256,11 @@ export class Bridge {
               return respond({ success: false, error: 'raw must be a string' }, 400);
             }
             const config = getConfig();
+            // Namespace safety: never write into a wrong-account / wrong-key namespace.
+            const blockers = await verifyNamespace(config);
+            if (blockers.length) {
+              return respond({ success: false, error: 'namespace check failed: ' + blockers.map((b) => b.message).join('; ') }, 409);
+            }
             console.log('[MCP Server] POST /api/archive', String(body.raw.length) + 'B');
             const outcome = await archiveRawMessage({
               raw: body.raw,

@@ -300,6 +300,37 @@ verify_archive {}
   state file contain **no** subject, sender, or body — just opaque `.age`
   blobs and a hash/ID index.
 
+## Multiple machines, one sync folder (namespaces)
+
+If several machines archive into the **same** cloud-synced folder (e.g. one
+Nextcloud account on a work laptop and a personal machine), give each machine
+its own **namespace** so the blobs and `state.jsonl` never collide:
+
+```toml
+archive_dir = "~/Nextcloud/email-archive"   # the SYNC ROOT
+namespace   = "work"                        # -> ~/Nextcloud/email-archive/work/
+expect_account = "next.hessenbox.de"        # optional account sanity check
+```
+
+Each machine also keeps its **own age key** (work key on the work machine,
+personal key on the personal one) — the namespaces are independent archives.
+
+At startup the server runs a **namespace probe** (`src/archive-identity.ts`)
+and refuses to archive when any check fails:
+
+1. **Sync root exists** — the configured path is a real directory (catches a
+   stale drive letter / moved sync folder).
+2. **Account matches** — when `expect_account` is set, the account string must
+   be confirmable (a `.thunderbird-archive-account` marker file in the sync
+   root, or the local Nextcloud client config). Protects against archiving
+   into the wrong account's folder.
+3. **Key fits the namespace** — if the namespace already has blobs, one is
+   decrypted with the configured key; a mismatch means the wrong key, and the
+   server stops rather than writing unreadable blobs.
+
+A failed probe is logged at startup and returned as an error from
+`archive_email`, `archive_sweep`, and `POST /api/archive`.
+
 ## Backups (now the primary copy)
 
 **With deletion enabled the archive is the only place archived mail lives.**

@@ -24,6 +24,21 @@ export interface AppConfig {
   stateFile?: string;
   /** Default 8642 */
   bridgePort: number;
+  /**
+   * Namespace within a SHARED sync folder, so several machines can archive
+   * into ONE Nextcloud folder without colliding: work -> "work", personal ->
+   * "personal". The blobs and state.jsonl live in <syncRoot>/<namespace>/.
+   * When set, `archive_dir` is treated as the SYNC ROOT and the namespace is
+   * appended. Empty/undefined = no namespace (archive_dir used as-is).
+   */
+  namespace?: string;
+  /**
+   * Optional sanity check: a substring that must appear in some marker the
+   * machine can read (e.g. the Nextcloud account URL). If set and the marker
+   * is NOT found at startup, the server refuses to archive — protecting
+   * against archiving into the WRONG account's sync folder.
+   */
+  expectAccount?: string;
 }
 
 export const DEFAULT_BRIDGE_PORT = 8642;
@@ -36,6 +51,8 @@ interface RawToml {
   key_file?: string;
   state_file?: string;
   bridge_port?: number;
+  namespace?: string;
+  expect_account?: string;
 }
 
 /** Expand a leading `~` (or `~/...`) to the user's home directory. */
@@ -107,6 +124,12 @@ export function parseTomlSubset(content: string): RawToml {
       case 'bridge_port':
         out.bridge_port = typeof parsed === 'number' ? parsed : parseInt(parsed as string, 10);
         break;
+      case 'namespace':
+        out.namespace = parsed as string;
+        break;
+      case 'expect_account':
+        out.expect_account = parsed as string;
+        break;
       default:
         // Unknown key — ignore.
         break;
@@ -155,12 +178,20 @@ export function loadConfig(path?: string): AppConfig {
     );
   }
 
-  const archiveDir = expandHome(raw.archive_dir);
+  const rawArchiveDir = expandHome(raw.archive_dir);
+  // Namespace: when set, archive_dir is the SYNC ROOT and blobs/state live in
+  // <root>/<namespace>/ — lets work + personal share one Nextcloud folder.
+  const ns = raw.namespace && raw.namespace.trim().length > 0 ? raw.namespace.trim() : undefined;
+  const archiveDir = ns ? join(rawArchiveDir, ns) : rawArchiveDir;
   const cfg: AppConfig = {
     archiveDir,
     ageRecipient: raw.age_recipient.trim(),
     bridgePort: raw.bridge_port ?? DEFAULT_BRIDGE_PORT,
   };
+  if (ns) cfg.namespace = ns;
+  if (raw.expect_account && raw.expect_account.trim().length > 0) {
+    cfg.expectAccount = raw.expect_account.trim();
+  }
   if (raw.key_file && raw.key_file.trim().length > 0) {
     cfg.keyFile = expandHome(raw.key_file);
   }

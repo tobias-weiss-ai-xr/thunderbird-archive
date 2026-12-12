@@ -24,6 +24,7 @@ import { parseMail } from './mailtext.ts';
 import { loadConfig } from './config.ts';
 import type { AppConfig } from './config.ts';
 import { archiveRawMessage, verifyArchive } from './archive.ts';
+import { verifyNamespace } from './archive-identity.ts';
 import type { ToolDefinition } from './types/bridge.ts';
 
 export { NOT_CONNECTED_ERROR, startHTTPServer, stopHTTPServer, communicateWithThunderbird } from './bridge/http.ts';
@@ -191,6 +192,10 @@ const toolDefinitions: ToolDefinition[] = [
       }
 
       // 2) Archive the raw plaintext as an age-encrypted blob.
+      const blockers = await namespaceBlockers();
+      if (blockers.length) {
+        return { success: false, error: 'namespace check failed: ' + blockers.join('; ') };
+      }
       const config = getConfig();
       const outcome = await archiveRawMessage({
         raw,
@@ -241,6 +246,10 @@ const toolDefinitions: ToolDefinition[] = [
       deleteAfter: { type: 'boolean', required: false }
     },
     handler: async (params?: any) => {
+      const blockers = await namespaceBlockers();
+      if (blockers.length) {
+        return { success: false, error: 'namespace check failed: ' + blockers.join('; ') };
+      }
       try {
         return await communicateWithThunderbird({ action: 'sweep', ...(params ?? {}) });
       } catch (err) {
@@ -312,6 +321,19 @@ for (const tool of toolDefinitions) {
   addTool(tool);
 }
 
+// Namespace safety probe: before any archiving, confirm the sync root exists,
+// the expected account is present (when configured), and the key can decrypt
+// an existing blob in the namespace. Failures are logged loudly and block the
+// archive endpoints (archive_email / archive_sweep return the problem instead
+// of writing unreadable or wrong-account blobs).
+let _namespaceProblems: string[] | null = null;
+async function namespaceBlockers(): Promise<string[]> {
+  if (_namespaceProblems) return _namespaceProblems;
+  const problems = await verifyNamespace(getConfig());
+  _namespaceProblems = problems.map((p) => `[${p.check}] ${p.message}`);
+  return _namespaceProblems;
+}
+
 // Start the HTTP bridge only when explicitly enabled (never during tests).
 if (process.env.ENABLE_HTTP_SERVER === 'true') {
   const config = getConfig();
@@ -321,5 +343,14 @@ if (process.env.ENABLE_HTTP_SERVER === 'true') {
 // Start the MCP server only when this file is the entry point. Importing the
 // module (e.g. from tests) must stay side-effect free.
 if (import.meta.main) {
+  // Run the probe once at startup and surface any fatal problems.
+  namespaceBlockers().then((blockers) => {
+    if (blockers.length) {
+      console.error('[thunderbird-archive] NAMESPACE CHECKS FAILED — archiving is disabled:');
+      for (const b of blockers) console.error('  - ' + b);
+    } else {
+      console.log('[thunderbird-archive] namespace checks passed');
+    }
+  });
   server.start().catch(console.error);
 }
