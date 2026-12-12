@@ -20,11 +20,16 @@ async function announceConnected() {
   }
 }
 
-announceConnected();
+// Bootstrap only when running as the real extension. Tests import this file
+// with a mocked `browser` global and call the handlers/functions directly;
+// they set globalThis.__TBA_TEST__ to suppress the side effects below.
+if (!globalThis.__TBA_TEST__) {
+  announceConnected();
 
-// ============== MESSAGE POLLING ==============
+  // ============== MESSAGE POLLING ==============
 
-setInterval(pollForMessages, POLL_INTERVAL_MS);
+  setInterval(pollForMessages, POLL_INTERVAL_MS);
+}
 
 async function pollForMessages() {
   try {
@@ -443,7 +448,7 @@ async function runJob(items, opts) {
 }
 
 /** Flatten the folder subtree (or single folder) rooted at rootId. */
-async function folderCutoff(folderId, folderRules, fallbackMs) {
+function folderCutoff(folderId, folderRules, fallbackMs) {
   const r = folderRules && folderRules[folderId];
   if (r && Object.prototype.hasOwnProperty.call(r, 'olderThanDays')) {
     return r.olderThanDays > 0 ? Date.now() - r.olderThanDays * 86400000 : undefined;
@@ -452,7 +457,7 @@ async function folderCutoff(folderId, folderRules, fallbackMs) {
 }
 
 async function folderSubtree(rootId, recurse) {
-  const accountId = rootId.split('//')[0];
+  const accountId = rootId.split('://')[0];
   // Always fetch the FULL tree: the target folder can be nested below the
   // first level, and TB's getSubFolders(recurse=false) would miss it.
   const tree = await browser.folders.getSubFolders(accountId, true);
@@ -478,13 +483,14 @@ async function itemsFromFolders(folders, accountId, olderThanMs, folderRules) {
         const t = m.date ? Date.parse(m.date) : NaN;
         if (Number.isNaN(t) || t >= cutoff) continue;
       }
-      items.push({ messageId: String(m.id), account: accountId || f.id.split('//')[0], folder: f.id, read: !!m.read });
+      items.push({ messageId: String(m.id), account: accountId || f.id.split('://')[0], folder: f.id, read: !!m.read });
     }
   }
   return items;
 }
 
 // --- Context menu: archive the selected messages -------------------------
+if (!globalThis.__TBA_TEST__) {
 browser.menus.create({
   id: 'tba-archive-selection',
   title: 'Verschlüsselt archivieren',
@@ -515,8 +521,10 @@ browser.menus.onClicked.addListener(async (info) => {
 browser.commands.onCommand.addListener((command) => {
   if (command === 'archive-search') browser.runtime.openOptionsPage();
 });
+}
 
 // --- Popup commands -------------------------------------------------------
+if (!globalThis.__TBA_TEST__) {
 browser.runtime.onMessage.addListener(async (req) => {
   if (req.cmd === 'archiveFolder') {
     const s = await getSettings();
@@ -538,6 +546,7 @@ browser.runtime.onMessage.addListener(async (req) => {
     return runJob(items, { tagAfter: !!req.tagAfter, deleteAfter: !!req.deleteAfter });
   }
 });
+}
 
 // --- Auto-sweep: every 30 min archive every account's INBOX --------------
 // Dedup makes this cheap on repeats; only new mail produces work.
@@ -575,11 +584,12 @@ async function syncAutoAlarm() {
     await browser.alarms.create(`tba-auto-folder:${folderId}`, { periodInMinutes: 30 });
   }
 }
-browser.storage.onChanged.addListener(() => syncAutoAlarm());
-syncAutoAlarm();
-migrateDeleteAfterDefault();
+if (!globalThis.__TBA_TEST__) {
+  browser.storage.onChanged.addListener(() => syncAutoAlarm());
+  syncAutoAlarm();
+  migrateDeleteAfterDefault();
 
-browser.alarms.onAlarm.addListener(async (a) => {
+  browser.alarms.onAlarm.addListener(async (a) => {
   if (jobRunning) return;
   const s = await getSettings();
   if (a.name === 'tba-auto') {
@@ -596,8 +606,21 @@ browser.alarms.onAlarm.addListener(async (a) => {
   if (a.name.startsWith('tba-auto-folder:')) {
     const folderId = a.name.slice('tba-auto-folder:'.length);
     if (!s.folderRules || !s.folderRules[folderId]) return;
-    const accountId = folderId.split('//')[0];
+    const accountId = folderId.split('://')[0];
     const items = await itemsFromFolders([{ id: folderId }], accountId, undefined, s.folderRules);
     if (items.length) await runJob(items, { tagAfter: s.tagAfter, deleteAfter: s.deleteAfter });
   }
-});
+  });
+}
+
+
+// Test seam: expose internals when imported (bun test), inert in the extension.
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    getHandlerForAction, handleListAccounts, handleListFolders, handleListMessages,
+    handleFetchRaw, handleImportRaw, handleImportMany, handleEnsureFolder,
+    handleQueryFolders, handleMoveMessages, handleFolderInfo, handleDedupeFolder,
+    handleSweep, handleCreateFolder, runJob, folderCutoff, itemsFromFolders,
+    getSettings, folderSubtree, listMessages, syncAutoAlarm, migrateDeleteAfterDefault,
+  };
+}
