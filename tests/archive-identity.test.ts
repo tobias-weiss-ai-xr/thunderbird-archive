@@ -80,8 +80,9 @@ describe('verifyNamespace', () => {
   });
 
   it('fails when the sync root does not exist (namespaced config)', async () => {
+    // archiveDir = <root>/email-archive/work ; sync root = <root> (two up).
     const cfg: AppConfig = {
-      archiveDir: join(dir, 'missing-sync', 'work'),
+      archiveDir: join(dir, 'no-such-root', 'email-archive', 'work'),
       ageRecipient: 'age1x',
       bridgePort: 8642,
       namespace: 'work',
@@ -121,8 +122,9 @@ describe('verifyNamespace', () => {
   });
 
   it('account check passes when the marker file matches', async () => {
+    // sync root = two levels up from archiveDir (<root>/email-archive/personal).
     const sync = join(dir, 'sync');
-    const nsDir = join(sync, 'personal');
+    const nsDir = join(sync, 'email-archive', 'personal');
     await mkdir(nsDir, { recursive: true });
     await writeFile(join(sync, '.thunderbird-archive-account'), 'account = next.hessenbox.de\n');
     const cfg: AppConfig = {
@@ -137,7 +139,7 @@ describe('verifyNamespace', () => {
 
   it('account check fails when the marker is missing/mismatched', async () => {
     const sync = join(dir, 'sync');
-    const nsDir = join(sync, 'personal');
+    const nsDir = join(sync, 'email-archive', 'personal');
     await mkdir(nsDir, { recursive: true });
     await writeFile(join(sync, '.thunderbird-archive-account'), 'account = other.example.com\n');
     // Hermetic: point HOME at an empty dir so the best-effort nextcloud.cfg

@@ -114,6 +114,21 @@ async function accountMatches(syncRoot: string, expect: string): Promise<boolean
 }
 
 /**
+ * The sync root — the folder the cloud client actually syncs (where the
+ * `.thunderbird-archive-account` marker lives). archive_dir points somewhere
+ * INSIDE it (often `<root>/email-archive`), and an optional namespace is
+ * appended to archive_dir. Walk up from archiveDir until we find the marker
+ * file OR a directory that looks like a sync root; if neither is obvious, fall
+ * back to archiveDir's parent (the common `<root>/email-archive` case puts the
+ * root one level up).
+ */
+function syncRootFor(cfg: AppConfig): string {
+  // With a namespace, archiveDir = <archive_dir>/<ns>; the sync root is the
+  // parent of <archive_dir>, i.e. two levels up from archiveDir.
+  return cfg.namespace ? join(cfg.archiveDir, '..', '..') : cfg.archiveDir;
+}
+
+/**
  * Run all namespace checks. Returns [] when the namespace is safe to use.
  * Never throws — every failure becomes a NamespaceProblem.
  */
@@ -125,7 +140,7 @@ export async function verifyNamespace(cfg: AppConfig): Promise<NamespaceProblem[
   //    creatable (fresh archive) — so only complain when a namespace is set
   //    (that implies an existing shared folder we must not clobber).
   if (cfg.namespace) {
-    const syncRoot = join(cfg.archiveDir, '..');
+    const syncRoot = syncRootFor(cfg);
     if (!(await isDir(syncRoot))) {
       problems.push({
         check: 'sync-root',
@@ -137,7 +152,7 @@ export async function verifyNamespace(cfg: AppConfig): Promise<NamespaceProblem[
 
   // 2. Account match (only when expectAccount is configured).
   if (cfg.expectAccount && cfg.namespace) {
-    const syncRoot = join(cfg.archiveDir, '..');
+    const syncRoot = syncRootFor(cfg);
     const ok = await accountMatches(syncRoot, cfg.expectAccount);
     if (!ok) {
       problems.push({
