@@ -51,9 +51,14 @@ footer { color: #666; font-size: 11px; margin-top: 8px; }
   font-size: 12px;
   cursor: pointer;
 }
-#searchResults { margin: -4px 0 10px; font-size: 12px; }
-#searchResults a { color: #1d4e89; text-decoration: none; display: block; padding: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#searchResults a:hover { text-decoration: underline; }
+#searchResults { margin: -4px 0 6px; font-size: 12px; }
+#searchResults a { color: #1d4e89; text-decoration: none; display: block; padding: 2px 4px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#searchResults a:hover, #searchResults a.sel { background: #e3edf9; text-decoration: none; }
+#searchPreview { margin: 0 0 10px; border: 1px solid #dfe5ee; border-radius: 7px; background: #fff; padding: 8px 10px; }
+#spHead { font-size: 12px; font-weight: 600; white-space: pre-line; margin-bottom: 6px; }
+#spText { white-space: pre-wrap; word-wrap: break-word; font: 12px/1.5 ui-monospace, monospace; margin: 0; max-height: 220px; overflow-y: auto; }
+.spActions { margin-top: 6px; text-align: right; }
+.spActions button { flex: none; padding: 4px 10px; font-size: 11px; border-radius: 5px; border: 0; background: #1d4e89; color: #fff; cursor: pointer; }
 @media (prefers-color-scheme: dark) {
   body { --fg: #eee; --bg: #2a2a2e; color: var(--fg); background: var(--bg); }
   select, button { background: #3a3a40; color: #eee; border-color: #555; }
@@ -61,6 +66,9 @@ footer { color: #666; font-size: 11px; margin-top: 8px; }
   .searchbar input { background: #3a3a40; color: #eee; border-color: #555; }
   .searchbar button { background: #2f6db8; }
   #searchResults a { color: #7db3e8; }
+  #searchResults a:hover, #searchResults a.sel { background: #3a3a44; }
+  #searchPreview { background: #232327; border-color: #444; }
+  .spActions button { background: #2f6db8; }
 }
 
 .hint { color:#888; font-size:11px; margin:2px 0 0; }

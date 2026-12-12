@@ -74,11 +74,31 @@ $('account').addEventListener('change', populateFolders);
 // Live search against the bridge index; click a hit to open it on the
 // options page (full reader + restore). 🔍 opens the options page directly.
 let searchTimer;
+let lastHits = [];
 function openOptionsWith(sha) {
-  // The options page reads ?q= / ?sha= from its own URL when opened via the
-  // runtime; simplest reliable channel is a storage handoff.
+  // The options page reads the handoff from storage: open a specific message
+  // or run the query on the full search page.
   browser.storage.local.set({ openArchive: sha ? { sha } : { q: $('searchQ').value } });
   browser.runtime.openOptionsPage();
+}
+
+// Inline preview: click a hit (or arrow-navigate + Enter) to read the body
+// right here in the popup, without leaving Thunderbird's mailbox view.
+async function showPreview(sha) {
+  const box = $('searchPreview');
+  try {
+    const d = await fetch(`${BRIDGE}/api/archive/message?sha=${sha}`).then((r) => r.json());
+    if (!d.success) throw new Error(d.error);
+    $('spHead').textContent = `${d.subject || '(ohne Betreff)'}\n${d.from} → ${d.to} · ${(d.date || '').slice(0, 22)}`;
+    const text = (d.text || d.html || '(kein Textteil)').slice(0, 4000);
+    $('spText').textContent = text;
+    box.dataset.sha = sha;
+    box.hidden = false;
+  } catch (e) {
+    $('spHead').textContent = `Vorschau fehlgeschlagen: ${String(e).slice(0, 80)}`;
+    $('spText').textContent = '';
+    box.hidden = false;
+  }
 }
 
 const esc = (s) => (s || '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
@@ -86,33 +106,63 @@ const esc = (s) => (s || '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;
 async function runSearch() {
   const q = $('searchQ').value.trim();
   const box = $('searchResults');
-  if (!q) { box.hidden = true; box.innerHTML = ''; return; }
+  $('searchPreview').hidden = true;
+  if (!q) { box.hidden = true; box.innerHTML = ''; lastHits = []; return; }
   try {
     const d = await fetch(`${BRIDGE}/api/archive/search?q=${encodeURIComponent(q)}&limit=5`).then((r) => r.json());
     if (!d.success) throw new Error(d.error);
+    lastHits = d.hits;
     box.hidden = false;
     box.innerHTML = d.hits.length
-      ? d.hits.map((h) => `<a href="#" data-sha="${h.sha}" title="${esc(h.subject)}">${esc((h.date || '').slice(0, 16))} · ${esc(h.subject || '(ohne Betreff)')}</a>`).join('')
+      ? d.hits.map((h, i) => `<a href="#" data-sha="${h.sha}" data-i="${i}" title="${esc(h.subject)}">${esc((h.date || '').slice(0, 16))} · ${esc(h.subject || '(ohne Betreff)')}</a>`).join('')
       : '<span class="hint">nichts gefunden</span>';
   } catch (e) {
     box.hidden = false;
     box.innerHTML = `<span class="hint">Suche fehlgeschlagen: ${esc(String(e).slice(0, 60))}</span>`;
   }
 }
+
+// Keyboard navigation inside the results: ↑/↓ pick a hit, Enter previews it.
+let selected = -1;
+function selectHit(i) {
+  const links = [...$('searchResults').querySelectorAll('a')];
+  if (!links.length) return;
+  selected = (i + links.length) % links.length;
+  links.forEach((a, j) => a.classList.toggle('sel', j === selected));
+  showPreview(links[selected].dataset.sha);
+}
 $('searchQ').addEventListener('input', () => {
   clearTimeout(searchTimer);
+  selected = -1;
   searchTimer = setTimeout(runSearch, 200);
 });
 $('searchQ').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); runSearch().then(() => {
-    const first = $('searchResults').querySelector('a');
-    if (first) openOptionsWith(first.dataset.sha);
-  }); }
+  if (e.key === 'ArrowDown') { e.preventDefault(); selectHit(selected + 1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); selectHit(selected - 1); }
+  else if (e.key === 'Enter') {
+    e.preventDefault();
+    // Enter previews the selected hit; with nothing selected it opens the
+    // full search page with the query.
+    if (selected >= 0) showPreview($('searchResults').querySelectorAll('a')[selected]?.dataset.sha);
+    else runSearch().then(() => {
+      const links = $('searchResults').querySelectorAll('a');
+      if (links.length) { selectHit(0); }
+      else openOptionsWith(null);
+    });
+  }
 });
 $('searchGo').addEventListener('click', () => openOptionsWith(null));
 $('searchResults').addEventListener('click', (e) => {
   const a = e.target.closest('a[data-sha]');
-  if (a) { e.preventDefault(); openOptionsWith(a.dataset.sha); }
+  if (!a) return;
+  e.preventDefault();
+  // Click = inline preview (read the body right here).
+  showPreview(a.dataset.sha);
+  selected = Number(a.dataset.i ?? -1);
+});
+$('spOpen').addEventListener('click', () => {
+  const sha = $('searchPreview').dataset.sha;
+  if (sha) openOptionsWith(sha);
 });
 $('tagAfter').addEventListener('change', (e) => saveSetting('tagAfter', e.target.checked));
 $('autoInbox').addEventListener('change', (e) => saveSetting('autoInbox', e.target.checked));
