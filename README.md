@@ -166,6 +166,23 @@ encrypted archive.*
 
 Re-runs only decrypt new blobs. ~5,000 blobs index in ~10 s on a laptop.
 
+### Search & restore inside Thunderbird
+
+The extension's **options page** (popup footer → "Archiv durchsuchen", or
+Tools → Add-ons → thunderbird-archive → Preferences) searches the encrypted
+archive and lets you **restore a message back into any folder** — no terminal,
+no browser, no manual hashing:
+
+1. Type a query (subject / sender / recipient / date).
+2. Click a hit to decrypt and read it.
+3. Pick a target **account + folder** (the original folder is preselected when
+   it still exists) and press **„In Ordner restaurieren"**.
+
+The restore goes through `POST /api/restore`: the server decrypts the blob,
+verifies its content hash, and the extension re-imports it via
+`messages.import`. Restores never touch `state.jsonl` (the message is already
+archived).
+
 ## Thunderbird UI (toolbar + context menu)
 
 The extension adds a **toolbar button** (puzzle icon or customized toolbar →

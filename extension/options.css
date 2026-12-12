@@ -16,3 +16,9 @@ tr:hover td { background: #f0f5fc; }
 #view h2 { margin: 0 0 6px; font-size: 16px; }
 #vmeta { color: #666; font-size: 12px; margin-bottom: 10px; }
 #vtext { white-space: pre-wrap; word-wrap: break-word; font: 13px/1.55 ui-monospace, monospace; margin: 0; }
+.restore { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; padding: 10px; background: #f0f5fc; border-radius: 7px; }
+.restore label { font-size: 12px; color: #444; }
+.restore select { padding: 6px 8px; border-radius: 6px; border: 1px solid #ccd4e0; font-size: 13px; max-width: 240px; }
+.restore button { padding: 7px 12px; border-radius: 6px; border: 0; background: #1d4e89; color: #fff; font-size: 13px; cursor: pointer; }
+.restore button:disabled { opacity: .5; cursor: default; }
+.restore .msg { font-size: 12px; color: #1a7f37; }
