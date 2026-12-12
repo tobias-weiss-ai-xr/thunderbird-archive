@@ -13,7 +13,7 @@ MCP server: the six core tools (`list_accounts`, `list_folders`,
 `archive_sweep`, `search_archive`, `get_archived_message`, and
 `restore_email`.
 
-![Extension popup — the control center](docs/screenshots/extension-popup.png)
+![Extension popup — search-first: type to search the archive, pick a hit to preview its body, archive controls in the collapsible section below](docs/screenshots/extension-popup.png)
 
 > **Bridge architecture modeled after [thunderbird-mcp](https://github.com/tobias-weiss-ai-xr/thunderbird-mcp) (MIT).**
 
@@ -168,14 +168,23 @@ Re-runs only decrypt new blobs. ~5,000 blobs index in ~10 s on a laptop.
 
 ### Search & restore inside Thunderbird
 
-The extension's **options page** (popup footer → "Archiv durchsuchen", or
-Tools → Add-ons → thunderbird-archive → Preferences) searches the encrypted
-archive and lets you **restore a message back into any folder** — no terminal,
-no browser, no manual hashing:
+The extension's popup is **search-first**: the archive search field is the
+first thing you see, with focus already in it when the popup opens.
 
-1. Type a query (subject / sender / recipient / date).
-2. Click a hit to decrypt and read it.
-3. Pick a target **account + folder** (the original folder is preselected when
+1. **Open the popup** (toolbar button) — the search field has focus.
+2. **Type** a query (subject / sender / recipient / date); hits appear live
+   (↑/↓ to move through them, `Esc` to clear).
+3. **Click or press Enter on a hit** → the message body is decrypted and shown
+   **right in the popup** (inline preview, up to ~4000 chars).
+4. Want more? **„Öffnen & wiederherstellen…"** opens the full options page
+   with that message: complete body (incl. HTML mail) and a **restore** action.
+
+On the options page (also reachable via **Ctrl+Shift+K** — the extension
+command; Thunderbird's own Ctrl+K global search cannot be extended by
+add-ons — or Tools → Add-ons → thunderbird-archive → Preferences):
+
+1. Search as above; click a hit to read it.
+2. Pick a target **account + folder** (the original folder is preselected when
    it still exists) and press **„In Ordner restaurieren"**.
 
 The restore goes through `POST /api/restore`: the server decrypts the blob,
@@ -183,10 +192,21 @@ verifies its content hash, and the extension re-imports it via
 `messages.import`. Restores never touch `state.jsonl` (the message is already
 archived).
 
+The search runs against the local header index (`/api/archive/search`) and
+decrypts bodies per request (`/api/archive/message`) — nothing is cached in
+plaintext on disk.
+
 ## Thunderbird UI (toolbar + context menu)
 
 The extension adds a **toolbar button** (puzzle icon or customized toolbar →
-thunderbird-archive). Its popup is the control center:
+thunderbird-archive). Its popup has two zones:
+
+**Top: archive search** (see above) — the primary interaction; it opens with
+focus in the search field.
+
+**Bottom (collapsible, „Archivieren“):** the archive controls. The section
+remembers whether you left it open, and auto-opens when something is wrong
+(server down / extension not connected):
 
 - **Status dot** — green = extension + server connected, yellow = server up but
   extension silent, red = server not running.

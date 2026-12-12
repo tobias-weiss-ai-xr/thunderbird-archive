@@ -66,6 +66,10 @@ The extension requests (see `extension/manifest.json`):
   optionally tag archived messages with the `archived` keyword.
 - `storage`, `menus`, `alarms` — popup settings, the context-menu entry, and the
   optional auto-sweep timer.
+- **`commands`** (manifest) — registers **Ctrl+Shift+K** (Cmd+Shift+K on macOS)
+  to open the archive search. Thunderbird's own Ctrl+K global search bar has no
+  WebExtension API, so this is the keyboard entry point; rebind it under
+  *Extras → Tastatureinstellungen → „Archiv durchsuchen"*.
 - `http://127.0.0.1:8642/*` (**host permission**) — allows polling the local
   bridge. The extension deliberately uses `127.0.0.1` (not `localhost`): on
   IPv6-disabled hosts `localhost` can resolve in ways the loopback listener

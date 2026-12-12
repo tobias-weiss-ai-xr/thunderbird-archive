@@ -70,3 +70,18 @@ durchsuchen" ist zu spekulant. stattdessen: Kontextmenü-Eintrag
 2. XPI neu bauen, in beiden Profilen installieren.
 3. Manuell: Options-Seite öffnen → suchen → Treffer anklicken → Restore-Knopf
    → Nachricht landet im Zielordner.
+
+## Shipped (UX evolution beyond the original plan)
+
+The feature shipped, then the UX was iterated twice on user feedback:
+
+1. **Search moved into the popup itself** (top, autofocus) — no options-page
+   detour needed for reading. Hits preview **inline** (click or ↑/↓+Enter).
+2. **Archive controls collapsed** into a „Archivieren" `<details>` that
+   remembers its state and auto-opens when the server/extension is down.
+3. **Ctrl+Shift+K** command opens the archive search (Thunderbird's Ctrl+K
+   global search has no WebExtension API — documented limitation).
+4. `Esc` clears query + results + preview; dark-theme contrast fixed
+   (the original blue-on-black link bug).
+
+The options page keeps the full reader (HTML mail) + restore flow.
