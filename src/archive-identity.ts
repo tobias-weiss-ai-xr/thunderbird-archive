@@ -114,18 +114,19 @@ async function accountMatches(syncRoot: string, expect: string): Promise<boolean
 }
 
 /**
- * The sync root — the folder the cloud client actually syncs (where the
- * `.thunderbird-archive-account` marker lives). archive_dir points somewhere
- * INSIDE it (often `<root>/email-archive`), and an optional namespace is
- * appended to archive_dir. Walk up from archiveDir until we find the marker
- * file OR a directory that looks like a sync root; if neither is obvious, fall
- * back to archiveDir's parent (the common `<root>/email-archive` case puts the
- * root one level up).
+ * Look for the account marker by walking UP from the archive dir: the sync
+ * root may be the archive dir itself, its parent, or grandparent (depends on
+ * whether archive_dir points AT the sync root or somewhere INSIDE it).
+ * Returns the first ancestor (archiveDir, archiveDir/.., archiveDir/../..)
+ * that contains a matching marker, or null.
  */
-function syncRootFor(cfg: AppConfig): string {
-  // With a namespace, archiveDir = <archive_dir>/<ns>; the sync root is the
-  // parent of <archive_dir>, i.e. two levels up from archiveDir.
-  return cfg.namespace ? join(cfg.archiveDir, '..', '..') : cfg.archiveDir;
+async function findAccountMarker(archiveDir: string, expect: string): Promise<boolean> {
+  let cur = archiveDir;
+  for (let up = 0; up <= 2; up++) {
+    if (await accountMatches(cur, expect)) return true;
+    cur = join(cur, '..');
+  }
+  return false;
 }
 
 /**
@@ -135,30 +136,34 @@ function syncRootFor(cfg: AppConfig): string {
 export async function verifyNamespace(cfg: AppConfig): Promise<NamespaceProblem[]> {
   const problems: NamespaceProblem[] = [];
 
-  // 1. Sync root must exist. With a namespace, the root is the parent of the
-  //    namespace dir; without one, the archive dir itself must exist or be
-  //    creatable (fresh archive) — so only complain when a namespace is set
-  //    (that implies an existing shared folder we must not clobber).
+  // 1. Sync root must exist. The sync root is the archive dir or one of its
+  //    ancestors (archive_dir may point AT the sync root or somewhere INSIDE
+  //    it). With a namespace we require at least one existing ancestor.
   if (cfg.namespace) {
-    const syncRoot = syncRootFor(cfg);
-    if (!(await isDir(syncRoot))) {
+    let cur = cfg.archiveDir;
+    let found = false;
+    for (let up = 0; up <= 2; up++) {
+      if (await isDir(cur)) { found = true; break; }
+      cur = join(cur, '..');
+    }
+    if (!found) {
       problems.push({
         check: 'sync-root',
-        message: `sync root "${syncRoot}" does not exist or is not a directory — ` +
+        message: `no existing sync-root ancestor for "${cfg.archiveDir}" — ` +
           `is the Nextcloud sync folder mounted at the configured path?`,
       });
     }
   }
 
-  // 2. Account match (only when expectAccount is configured).
+  // 2. Account match (only when expectAccount is configured). The marker may
+  //    live at the archive dir, its parent, or grandparent — walk up.
   if (cfg.expectAccount && cfg.namespace) {
-    const syncRoot = syncRootFor(cfg);
-    const ok = await accountMatches(syncRoot, cfg.expectAccount);
+    const ok = await findAccountMarker(cfg.archiveDir, cfg.expectAccount);
     if (!ok) {
       problems.push({
         check: 'account',
-        message: `expected account "${cfg.expectAccount}" not found under the sync root ` +
-          `(${syncRoot}). Refusing to archive into a possibly-wrong account. Place a ` +
+        message: `expected account "${cfg.expectAccount}" not found at or above the archive ` +
+          `dir (${cfg.archiveDir}). Refusing to archive into a possibly-wrong account. Place a ` +
           `.thunderbird-archive-account file containing "${cfg.expectAccount}" in the sync ` +
           `root, or fix expect_account/archive_dir.`,
       });
