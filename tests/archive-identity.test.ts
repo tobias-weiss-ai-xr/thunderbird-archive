@@ -3,6 +3,7 @@
 // and the account marker check.
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { ageBin, ageKeygenBin } from '../src/age-bin.ts';
 import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,22 +14,6 @@ import type { AppConfig } from '../src/config.ts';
 
 let dir: string;
 
-function ageBin(name = 'age'): string {
-  const { accessSync } = require('node:fs');
-  const candidates = [
-    `/usr/local/bin/${name}`,
-    `/usr/bin/${name}`,
-  ];
-  try {
-    const { execSync } = require('node:child_process');
-    const homes = execSync('ls -d /home/* 2>/dev/null', { encoding: 'utf8' }).trim().split('\n');
-    for (const h of homes) candidates.push(`${h}/.local/bin/${name}`);
-  } catch { /* no /home listing */ }
-  for (const c of candidates) {
-    if (c && (() => { try { accessSync(c); return true; } catch { return false; } })()) return c;
-  }
-  return name;
-}
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'tba-ns-'));
@@ -97,8 +82,8 @@ describe('verifyNamespace', () => {
     await mkdir(nsDir, { recursive: true });
     const keyA = join(dir, 'keyA.txt');
     const keyB = join(dir, 'keyB.txt');
-    const genA = spawnSync(ageBin('age-keygen'), ['-o', keyA], { encoding: 'utf8' });
-    const genB = spawnSync(ageBin('age-keygen'), ['-o', keyB], { encoding: 'utf8' });
+    const genA = spawnSync(ageKeygenBin(), ['-o', keyA], { encoding: 'utf8' });
+    const genB = spawnSync(ageKeygenBin(), ['-o', keyB], { encoding: 'utf8' });
     // age-keygen prints the public key on stderr (v1.x) — check both streams.
     const pubA = /public key: (age1\w+)/i.exec(genA.stdout + genA.stderr)![1];
     void pubA;

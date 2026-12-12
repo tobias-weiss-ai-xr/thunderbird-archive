@@ -26,7 +26,8 @@
  * Everything is read-only; nothing is written or deleted here.
  */
 
-import { readdir, readFile, access, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { ageBin } from './age-bin.ts';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import type { AppConfig } from './config.ts';
@@ -68,7 +69,7 @@ function canDecrypt(file: string, keyFile: string): Promise<boolean> {
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawn('age', ['--decrypt', '-i', keyFile, file], { stdio: ['ignore', 'pipe', 'ignore'] });
+      child = spawn(ageBin(), ['--decrypt', '-i', keyFile, file], { stdio: ['ignore', 'pipe', 'ignore'] });
     } catch {
       resolve(false);
       return;
@@ -192,14 +193,4 @@ export async function verifyNamespace(cfg: AppConfig): Promise<NamespaceProblem[
 /** Convenience: true when the namespace passes every check. */
 export async function namespaceIsSafe(cfg: AppConfig): Promise<boolean> {
   return (await verifyNamespace(cfg)).length === 0;
-}
-
-// re-export for callers that only need the existence probe
-export async function pathExists(p: string): Promise<boolean> {
-  try {
-    await access(p);
-    return true;
-  } catch {
-    return false;
-  }
 }

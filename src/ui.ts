@@ -99,7 +99,7 @@ const server = Bun.serve({
     const m = url.pathname.match(/^\/m\/([0-9a-f]{64})$/);
     if (m) {
       try {
-        const raw = await ageDecrypt(blobPathFor(config.archiveDir, m[1]), config.keyFile!);
+        const raw = await ageDecrypt(blobPathFor(config.archiveDir, m[1]), config.keyFile!); // keyFile checked at startup
         return new Response(renderMessage(raw, state[m[1]]?.folder), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       } catch (err) {
         return new Response(`<p>Blob nicht entschlüsselbar: ${String(err)}</p>`, { status: 500 });

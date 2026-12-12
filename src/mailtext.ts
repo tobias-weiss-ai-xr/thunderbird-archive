@@ -14,7 +14,7 @@ export function splitRaw(raw: string): { head: string; body: string } {
   return { head: raw.slice(0, m.index), body: raw.slice(m.index + m[0].length) };
 }
 
-function decodeCte(body: string, cte: string): string {
+export function decodeCte(body: string, cte: string): string {
   const enc = cte.trim().toLowerCase();
   if (enc === 'base64') {
     try {
@@ -41,7 +41,10 @@ export function leafParts(head: string, body: string): Part[] {
   if (/^multipart\//i.test(ctype) && boundary) {
     const chunks = body.split(new RegExp(`--${boundary.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:--)?`));
     return chunks.slice(1).flatMap((c) => {
+      // The chunk after the closing '--' delimiter (and empty chunks) are not
+      // parts — dropping them prevents a phantom text/plain from the tail.
       const s = splitRaw(c.replace(/^\r?\n/, ''));
+      if (!s.head.trim() && !s.body.trim()) return [];
       return leafParts(s.head, s.body);
     });
   }

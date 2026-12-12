@@ -5,6 +5,7 @@
 // extension, so a corrupted/wrong blob can never masquerade as a restore.
 
 import { createHash } from 'node:crypto';
+import { ageBin } from './age-bin.ts';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import type { AppConfig } from './config.ts';
@@ -23,7 +24,7 @@ function ageDecrypt(file: string, keyFile: string): Promise<string> {
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawn('age', ['--decrypt', '-i', keyFile, file]);
+      child = spawn(ageBin(), ['--decrypt', '-i', keyFile, file]);
     } catch (err) {
       reject(err);
       return;

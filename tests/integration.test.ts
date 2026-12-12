@@ -10,6 +10,7 @@
 // blobs into a fresh temp archive dir configured via TB_ARCHIVE_CONFIG.
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
+import { ageKeygenBin } from '../src/age-bin.ts';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -22,24 +23,6 @@ import { sha256Hex } from '../src/archive.ts';
  *  *Windows* PATH and a Windows-shaped HOME (os.homedir() then returns the
  *  Windows profile path). Probe the absolute locations directly, honour an
  *  explicit AGE_KEYGEN override, and fall back to a bare `age-keygen`. */
-function ageKeygenBin(): string {
-  const { accessSync } = require('node:fs');
-  const { execSync } = require('node:child_process');
-  if (process.env.AGE_KEYGEN) return process.env.AGE_KEYGEN;
-  const candidates = [
-    '/usr/local/bin/age-keygen',
-    '/usr/bin/age-keygen',
-  ];
-  // WSL user homes (os.homedir() lies under PowerShell-spawned WSL).
-  try {
-    const homes = execSync('ls -d /home/* 2>/dev/null', { encoding: 'utf8' }).trim().split('\n');
-    for (const h of homes) candidates.push(`${h}/.local/bin/age-keygen`);
-  } catch { /* no /home listing — fine */ }
-  for (const c of candidates) {
-    if (c && (() => { try { accessSync(c); return true; } catch { return false; } })()) return c;
-  }
-  return 'age-keygen';
-}
 
 
 interface AgeKeyPair {

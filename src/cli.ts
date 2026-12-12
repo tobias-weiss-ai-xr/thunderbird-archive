@@ -15,6 +15,7 @@
 //   bun run src/cli.ts reindex              force a fresh index build
 
 import { createHash } from 'node:crypto';
+import { ageBin } from './age-bin.ts';
 import { spawn } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -48,7 +49,7 @@ export function ageDecrypt(file: string, keyFile: string): Promise<string> {
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawn('age', ['--decrypt', '-i', keyFile, file]);
+      child = spawn(ageBin(), ['--decrypt', '-i', keyFile, file]);
     } catch (err) {
       reject(err);
       return;
