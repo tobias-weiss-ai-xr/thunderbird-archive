@@ -6,71 +6,74 @@
 </head>
 <body>
   <div class="searchbar">
-    <input id="searchQ" type="search" placeholder="Archiv durchsuchen …" aria-label="Archiv durchsuchen">
-    <button id="searchGo" title="Volle Suche opens the archive page">🔍</button>
+    <input id="searchQ" type="search" placeholder="Archiv durchsuchen …  (↑↓ wählen, Enter)" aria-label="Archiv durchsuchen" autocomplete="off">
+    <button id="searchGo" title="Volle Suche öffnen">🔍</button>
   </div>
   <div id="searchResults" hidden></div>
   <div id="searchPreview" hidden>
     <div id="spHead"></div>
     <pre id="spText"></pre>
     <div class="spActions">
+      <span id="spFrom" class="hint"></span>
       <button id="spOpen">Öffnen &amp; wiederherstellen…</button>
     </div>
   </div>
 
-  <header>
-    <span id="dot" class="dot"></span>
-    <span id="status">…</span>
-  </header>
+  <details id="archiveSection" class="collapsed">
+    <summary>Archivieren</summary>
+    <header>
+      <span id="dot" class="dot"></span>
+      <span id="status">…</span>
+    </header>
 
-  <section>
-    <label for="account">Konto</label>
-    <select id="account"></select>
-    <label for="folder">Ordner</label>
-    <select id="folder" size="6"></select>
-    <label class="row"><input type="checkbox" id="recurse"> Unterordner einbeziehen</label>
-    <label for="olderThan">Nur Nachrichten, älter als</label>
-    <select id="olderThan">
-      <option value="0">alle (ohne Altersfilter)</option>
-      <option value="30">1 Monat</option>
-      <option value="180">6 Monate</option>
-      <option value="365">1 Jahr</option>
-      <option value="1095">3 Jahre</option>
-      <option value="1825">5 Jahre</option>
-      <option value="3650">10 Jahre</option>
-      <option value="5475">15 Jahre</option>
-    </select>
-    <p class="hint">Standard-Regel; wird gespeichert und gilt für den Auto-Sweep.</p>
-    <label for="folderRule">Eigene Regel für diesen Ordner</label>
-    <select id="folderRule">
-      <option value="">Standard verwenden</option>
-      <option value="0">alle (ohne Altersfilter)</option>
-      <option value="30">1 Monat</option>
-      <option value="180">6 Monate</option>
-      <option value="365">1 Jahr</option>
-      <option value="1095">3 Jahre</option>
-      <option value="1825">5 Jahre</option>
-      <option value="3650">10 Jahre</option>
-      <option value="5475">15 Jahre</option>
-    </select>
-    <button id="saveFolderRule">Regel für Ordner speichern</button>
-    <p id="ruleNote" class="hint"></p>
-  </section>
+    <section>
+      <label for="account">Konto</label>
+      <select id="account"></select>
+      <label for="folder">Ordner</label>
+      <select id="folder" size="6"></select>
+      <label class="row"><input type="checkbox" id="recurse"> Unterordner einbeziehen</label>
+      <label for="olderThan">Nur Nachrichten, älter als</label>
+      <select id="olderThan">
+        <option value="0">alle (ohne Altersfilter)</option>
+        <option value="30">1 Monat</option>
+        <option value="180">6 Monate</option>
+        <option value="365">1 Jahr</option>
+        <option value="1095">3 Jahre</option>
+        <option value="3650">10 Jahre</option>
+        <option value="5475">15 Jahre</option>
+      </select>
+      <p class="hint">Standard-Regel; wird gespeichert und gilt für den Auto-Sweep.</p>
+      <label for="folderRule">Eigene Regel für diesen Ordner</label>
+      <select id="folderRule">
+        <option value="">Standard verwenden</option>
+        <option value="0">alle (ohne Altersfilter)</option>
+        <option value="30">1 Monat</option>
+        <option value="180">6 Monate</option>
+        <option value="365">1 Jahr</option>
+        <option value="1095">3 Jahre</option>
+        <option value="3650">10 Jahre</option>
+        <option value="5475">15 Jahre</option>
+      </select>
+      <button id="saveFolderRule">Regel für Ordner speichern</button>
+      <p id="ruleNote" class="hint"></p>
+    </section>
 
-  <section>
-    <label class="row"><input type="checkbox" id="tagAfter"> Tag „archiviert“ nach dem Archivieren setzen</label>
-    <label class="row"><input type="checkbox" id="deleteAfter"> Nach dem Archivieren in Thunderbird löschen</label>
-    <label class="row"><input type="checkbox" id="autoInbox"> Posteingang automatisch alle 30 Min archivieren</label>
-  </section>
+    <section>
+      <label class="row"><input type="checkbox" id="tagAfter"> Tag „archiviert“ nach dem Archivieren setzen</label>
+      <label class="row"><input type="checkbox" id="deleteAfter"> Nach dem Archivieren in Thunderbird löschen</label>
+      <label class="row"><input type="checkbox" id="autoInbox"> Posteingang automatisch alle 30 Min archivieren</label>
+    </section>
 
-  <section class="row">
-    <button id="archiveFolder">Ordner archivieren</button>
-    <button id="archiveAll">Alles archivieren</button>
-  </section>
+    <section class="row">
+      <button id="archiveFolder">Ordner archivieren</button>
+      <button id="archiveAll">Alles archivieren</button>
+    </section>
 
-  <footer>
-    <span id="lastRun">Letzter Lauf: —</span>
-  </footer>
+    <footer>
+      <span id="lastRun">Letzter Lauf: —</span>
+    </footer>
+  </details>
+
   <script src="popup.js"></script>
 </body>
 </html>

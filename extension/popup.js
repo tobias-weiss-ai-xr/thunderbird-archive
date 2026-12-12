@@ -17,6 +17,7 @@ async function refreshStatus() {
   } catch {
     $('dot').className = 'dot err';
     $('status').textContent = 'Server läuft nicht (bun run src/index.ts)';
+    $('archiveSection').open = true; // something's wrong — show the controls
   }
 }
 
@@ -89,7 +90,8 @@ async function showPreview(sha) {
   try {
     const d = await fetch(`${BRIDGE}/api/archive/message?sha=${sha}`).then((r) => r.json());
     if (!d.success) throw new Error(d.error);
-    $('spHead').textContent = `${d.subject || '(ohne Betreff)'}\n${d.from} → ${d.to} · ${(d.date || '').slice(0, 22)}`;
+    $('spHead').textContent = d.subject || '(ohne Betreff)';
+    $('spFrom').textContent = `${d.from} · ${(d.date || '').slice(0, 22)}`;
     const text = (d.text || d.html || '(kein Textteil)').slice(0, 4000);
     $('spText').textContent = text;
     box.dataset.sha = sha;
@@ -137,6 +139,13 @@ $('searchQ').addEventListener('input', () => {
   searchTimer = setTimeout(runSearch, 200);
 });
 $('searchQ').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    $('searchQ').value = '';
+    $('searchResults').hidden = true; $('searchResults').innerHTML = '';
+    $('searchPreview').hidden = true;
+    selected = -1; lastHits = [];
+    return;
+  }
   if (e.key === 'ArrowDown') { e.preventDefault(); selectHit(selected + 1); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); selectHit(selected - 1); }
   else if (e.key === 'Enter') {
@@ -167,7 +176,6 @@ $('spOpen').addEventListener('click', () => {
 $('tagAfter').addEventListener('change', (e) => saveSetting('tagAfter', e.target.checked));
 $('autoInbox').addEventListener('change', (e) => saveSetting('autoInbox', e.target.checked));
 $('deleteAfter').addEventListener('change', (e) => saveSetting('deleteAfter', e.target.checked));
-$('openSearch') && $('openSearch').addEventListener('click', (e) => { e.preventDefault(); openOptionsWith(null); });
 $('olderThan').addEventListener('change', (e) => saveSetting('olderThanDays', Number(e.target.value)));
 
 async function loadFolderRule() {
@@ -223,9 +231,20 @@ $('archiveAll').addEventListener('click', async () => {
   setTimeout(() => window.close(), 400);
 });
 
+// The archive controls live in a collapsible <details>; remember the user's
+// choice and auto-open when something needs attention (server down).
+const archiveSection = $('archiveSection');
+browser.storage.local.get({ archiveSectionOpen: false }).then((s) => {
+  archiveSection.open = !!s.archiveSectionOpen;
+});
+archiveSection.addEventListener('toggle', () => {
+  browser.storage.local.set({ archiveSectionOpen: archiveSection.open });
+});
+
 (async () => {
   await refreshStatus();
   await populateAccounts();
   await restoreSettings();
   setInterval(refreshStatus, 2000);
+  $('searchQ').focus();
 })();
