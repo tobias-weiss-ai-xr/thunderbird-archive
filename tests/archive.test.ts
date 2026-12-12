@@ -110,6 +110,13 @@ function listBlobs(): Promise<string[]> {
   return walkBlobs(archiveDir).then((rels) => rels.map((r) => path.basename(r)));
 }
 
+describe('walkBlobs', () => {
+  it('returns an empty list for a missing archive dir (fresh namespace)', async () => {
+    // A namespace that was never written to must not crash search/listing.
+    expect(await walkBlobs(path.join(tmp, 'does-not-exist'))).toEqual([]);
+  });
+});
+
 describe('archiveRawMessage', () => {
   it('writes a <sha256>.age blob whose basename is the sha256 of the raw message', async () => {
     const raw = 'From: sender@example.com\nTo: rcpt@example.com\nSubject: hello\n\nbody\n';

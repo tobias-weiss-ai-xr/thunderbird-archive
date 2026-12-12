@@ -337,8 +337,18 @@ export type VerifyArchiveOutcome = VerifyArchiveResult | { success: false; error
  */
 /** Recursively list *.age files relative to archiveDir (sharded layout). */
 export async function walkBlobs(archiveDir: string): Promise<string[]> {
+  let entries;
+  try {
+    entries = await readdir(archiveDir, { withFileTypes: true });
+  } catch (err) {
+    // A missing archive dir is not an error for listing: a fresh namespace
+    // simply has no blobs yet. Callers that MUST have the dir (archiving)
+    // create it explicitly.
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw err;
+  }
   const out: string[] = [];
-  for (const entry of await readdir(archiveDir, { withFileTypes: true })) {
+  for (const entry of entries) {
     if (entry.isDirectory()) {
       for (const inner of await walkBlobs(path.join(archiveDir, entry.name))) {
         out.push(path.join(entry.name, inner));
